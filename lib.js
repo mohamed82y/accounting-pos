@@ -112,6 +112,11 @@ if (!db.prepare("SELECT 1 FROM settings WHERE key='stock_migrated'").get()) {
   db.exec('INSERT OR IGNORE INTO stock(product_id,branch_id,qty) SELECT id,1,qty FROM products');
   db.prepare("INSERT INTO settings(key,value) VALUES('stock_migrated','1')").run();
 }
+// one-time rename requested by the owner: the old default store name becomes the program name
+if (!db.prepare("SELECT 1 FROM settings WHERE key='rename_shubbak'").get()) {
+  db.prepare("UPDATE settings SET value='شباك ERP' WHERE key='store_name' AND value='حلا السلطان'").run();
+  db.prepare("INSERT INTO settings(key,value) VALUES('rename_shubbak','1')").run();
+}
 const getSettings = () => Object.fromEntries(db.prepare('SELECT key,value FROM settings').all().map(r => [r.key, r.value]));
 
 // ---------- permissions (4 levels) ----------
