@@ -1,7 +1,7 @@
 {
   "name": "accounting-pos",
   "version": "1.1.0",
-  "description": "نظام محاسبة ونقطة بيع",
+  "description": "شباك ERP - نظام محاسبة ونقطة بيع",
   "scripts": {
     "start": "node --no-warnings server.js",
     "desktop": "electron .",
@@ -19,7 +19,7 @@
   "main": "main.js",
   "build": {
     "appId": "com.hala.accounting",
-    "productName": "Accounting POS",
+    "productName": "Shubbak ERP",
     "directories": {
       "output": "dist"
     },
@@ -43,7 +43,8 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
-      "language": "1025"
+      "language": "1025",
+      "shortcutName": "شباك ERP"
     }
   },
   "devDependencies": {

@@ -103,7 +103,7 @@ if (!db.prepare('SELECT 1 FROM users LIMIT 1').get())
 {
   const ins = db.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)');
   for (const [k, v] of Object.entries({
-    store_name: 'حلا السلطان', currency: '₪', low_stock_default: '5', expiry_days: '30', receipt_footer: 'شكراً لزيارتكم',
+    store_name: 'شباك ERP', currency: '₪', low_stock_default: '5', expiry_days: '30', receipt_footer: 'شكراً لزيارتكم',
     phone_country_code: '970', scale_prefix: '20', scale_mode: 'weight', barcode_seq: '0',
   })) ins.run(k, v);
 }

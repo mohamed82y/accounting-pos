@@ -193,7 +193,7 @@ async function render() {
 window.addEventListener('hashchange', render);
 
 function renderLogin(root) {
-  root.innerHTML = `<div class="login"><form id="lf"><h1>تسجيل الدخول</h1>
+  root.innerHTML = `<div class="login"><form id="lf"><h1>شباك ERP</h1><p style="text-align:center;color:#64748b;margin:-8px 0 16px">تسجيل الدخول</p>
     <div class="field"><label>اسم المستخدم</label><input name="username" autocomplete="username" required autofocus></div>
     <div class="field"><label>كلمة المرور</label><input name="password" type="password" autocomplete="current-password" required></div>
     <button class="btn" style="width:100%">دخول</button></form></div>`;
@@ -265,4 +265,5 @@ setInterval(() => { if (getQueue().some(s => !s.error) && state.token) syncPendi
 // service worker (works on localhost / https) so the app itself can reload without internet
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
 
+document.title = 'شباك ERP';
 document.addEventListener('DOMContentLoaded', render);
