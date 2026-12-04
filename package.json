@@ -36,15 +36,17 @@
       "target": [
         "nsis"
       ],
-      "icon": "public/icon.png",
-      "signAndEditExecutable": false
+      "icon": "public/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
       "language": "1025",
-      "shortcutName": "شباك ERP"
+      "shortcutName": "شباك ERP",
+      "installerIcon": "public/icon.ico",
+      "uninstallerIcon": "public/icon.ico",
+      "installerHeaderIcon": "public/icon.ico"
     }
   },
   "devDependencies": {
