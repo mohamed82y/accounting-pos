@@ -9,6 +9,7 @@ try { state.token = localStorage.getItem('token'); } catch { }
 const pages = {};
 const hasPerm = p => !p || state.perms.includes('*') || state.perms.includes(p);
 const isAdmin = () => state.perms.includes('*');
+const PAY_METHODS = { cash: 'نقداً', bank_app: 'تطبيق بنك', wallet: 'محفظة جوال', paypal: 'PayPal (بال باي)', card: 'بطاقة' };
 const cur = () => state.settings.currency || '₪';
 const money = n => `${cur()}${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 3 });

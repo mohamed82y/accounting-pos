@@ -2,6 +2,7 @@
 const L = require('../lib');
 const { db, wrap, bad, tx, need, round2, r3, getStock, addStock, serialLog, currencyRate, branchScope, getSettings } = L;
 
+const PAY_METHODS = ['cash', 'bank_app', 'wallet', 'paypal', 'card'];
 function resolveUnit(p, name) {
   if (!name || name === p.base_unit) return { factor: 1, uname: p.base_unit, uprice: p.price };
   const u = db.prepare('SELECT * FROM product_units WHERE product_id=? AND name=?').get(p.id, name);
@@ -85,9 +86,9 @@ module.exports = (app, auth) => {
       if (offline && typeof b.created_at === 'string' && /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?/.test(b.created_at))
         created = b.created_at.replace('T', ' ').slice(0, 19);
       const r = db.prepare(
-        `INSERT INTO sales(customer_id,user_id,subtotal,discount,total,paid,branch_id,client_uid,pay_currency,pay_rate,pay_foreign,offline,created_at)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,datetime('now','localtime')))`
-      ).run(customerId, req.user.id, subtotal, disc, total, paidAmt, branch, b.client_uid ? String(b.client_uid) : null, payCur, payRate, payForeign, offline ? 1 : 0, created);
+        `INSERT INTO sales(customer_id,user_id,subtotal,discount,total,paid,branch_id,client_uid,pay_currency,pay_rate,pay_foreign,offline,pay_method,created_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,datetime('now','localtime')))`
+      ).run(customerId, req.user.id, subtotal, disc, total, paidAmt, branch, b.client_uid ? String(b.client_uid) : null, payCur, payRate, payForeign, offline ? 1 : 0, PAY_METHODS.includes(b.pay_method) ? b.pay_method : 'cash', created);
       const sid = Number(r.lastInsertRowid);
       for (const l of lines) {
         const ir = db.prepare('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost,unit,factor) VALUES(?,?,?,?,?,?,?,?)')

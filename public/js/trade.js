@@ -332,6 +332,8 @@ pages.reports = async function (el) {
         <b style="min-width:90px;text-align:left;font-size:13px">${money(d.total)}</b></div>`).join('') || '<p style="color:#64748b">لا توجد بيانات</p>'}</div></div>
       <div class="panel"><h3>الأكثر مبيعاً</h3><div class="tablewrap"><table><thead><tr><th>المنتج</th><th>الكمية (وحدة أساسية)</th><th>الإجمالي</th></tr></thead><tbody>
       ${r.top.map(t => `<tr><td>${esc(t.name)}</td><td>${num(t.qty)}</td><td>${money(t.total)}</td></tr>`).join('') || '<tr><td class="empty" colspan="3">لا توجد بيانات</td></tr>'}</tbody></table></div></div></div>
+      <div class="panel"><h3>المبيعات حسب طريقة الدفع</h3><div class="tablewrap"><table><thead><tr><th>الطريقة</th><th>عدد الفواتير</th><th>المقبوض</th></tr></thead><tbody>
+      ${(r.by_method || []).map(m => `<tr><td>${esc(PAY_METHODS[m.method] || m.method)}</td><td>${m.n}</td><td>${money(m.paid)}</td></tr>`).join('') || '<tr><td class="empty" colspan="3">لا توجد بيانات</td></tr>'}</tbody></table></div></div>
       ${r.by_currency.length ? `<div class="panel"><h3>المقبوضات بالعملات الأخرى</h3><div class="tablewrap"><table><thead><tr><th>العملة</th><th>المبلغ المقبوض</th><th>ما يعادله (${esc(cur())})</th></tr></thead><tbody>
       ${r.by_currency.map(c => `<tr><td>${esc(c.code)}</td><td>${num(c.foreign)}</td><td>${money(c.base)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       <div class="panel"><h3>ملخص إضافي</h3><div class="quick">

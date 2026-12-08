@@ -62,6 +62,7 @@ addColumn('sales', 'client_uid', 'TEXT');
 addColumn('sales', 'pay_currency', "TEXT DEFAULT ''");
 addColumn('sales', 'pay_rate', 'REAL DEFAULT 1');
 addColumn('sales', 'pay_foreign', 'REAL DEFAULT 0');
+addColumn('sales', 'pay_method', "TEXT NOT NULL DEFAULT 'cash'");
 addColumn('sales', 'offline', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('sale_items', 'unit', "TEXT DEFAULT ''");
 addColumn('sale_items', 'factor', 'REAL NOT NULL DEFAULT 1');

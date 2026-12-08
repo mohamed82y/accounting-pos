@@ -64,6 +64,7 @@ function receiptHtml(s) {
       <tr><td>خصم</td><td>${Number(s.discount).toFixed(2)}</td></tr>
       <tr class="grand"><td>صافي الفاتورة</td><td>${Number(s.total).toFixed(2)}</td></tr>
       <tr><td>المبلغ المدفوع</td><td>${Number(s.paid).toFixed(2)}</td></tr>
+      ${s.pay_method && s.pay_method !== 'cash' ? `<tr><td>طريقة الدفع</td><td>${esc(PAY_METHODS[s.pay_method] || s.pay_method)}</td></tr>` : ''}
       ${s.pay_currency ? `<tr><td>المقبوض بعملة ${esc(s.pay_currency)}</td><td>${num(s.pay_foreign)}</td></tr>` : ''}
       <tr class="${debt > 0.001 ? 'debt' : ''}"><td>المبلغ المتبقي</td><td>${debt > 0.001 ? debt.toFixed(2) : '0.00'}</td></tr>
     </table>
@@ -77,7 +78,7 @@ function receiptText(s) {
   const debt = Math.round((s.total - s.paid) * 100) / 100;
   return [`*${state.settings.store_name}*`, s.id ? `فاتورة رقم ${s.id}` : 'فاتورة', s.created_at || '', '',
     ...s.items.map(i => `• ${i.name} × ${num(i.qty)} ${i.unit || ''} = ${money(i.price * i.qty)}`), '',
-    `الإجمالي: ${money(s.total)}`, `المدفوع: ${money(s.paid)}`, debt > 0.001 ? `المتبقي: ${money(debt)}` : '', '', state.settings.receipt_footer || ''].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+    `الإجمالي: ${money(s.total)}`, `المدفوع: ${money(s.paid)}`, s.pay_method && s.pay_method !== 'cash' ? `طريقة الدفع: ${PAY_METHODS[s.pay_method] || s.pay_method}` : '', debt > 0.001 ? `المتبقي: ${money(debt)}` : '', '', state.settings.receipt_footer || ''].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
 }
 function showReceipt(s) {
   const bg = modal(s.id ? 'فاتورة #' + s.id : 'فاتورة (محفوظة على الجهاز)', `<div id="receipt">${receiptHtml(s)}</div>
@@ -113,6 +114,7 @@ pages.pos = async function (el) {
         <select id="cust"><option value="">زبون نقدي</option>${customers.map(c => `<option value="${c.id}">${esc(c.name)}${c.debt > 0 ? ' (دين ' + money(c.debt) + ')' : ''}</option>`).join('')}</select></div>
       <div class="row"><div class="field"><label>خصم (${esc(cur())})</label><input id="disc" type="number" min="0" step="0.01" value="0"></div>
       <div class="field"><label>عملة الدفع</label><select id="paycur"><option value="">${esc(cur())}</option>${currencies.map(c => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.name)}</option>`).join('')}</select></div></div>
+      <div class="field"><label>طريقة الدفع</label><select id="paymethod">${Object.entries(PAY_METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
       <div class="field"><label id="paidlbl">المدفوع (اتركه فارغاً للدفع الكامل)</label><input id="paid" type="number" min="0" step="0.01"></div>
       <div class="totals" id="tot"></div>
       <button class="btn ok" id="pay" style="width:100%;margin-top:10px;padding:12px">إتمام البيع</button>
@@ -256,7 +258,7 @@ pages.pos = async function (el) {
     if (t.debt > 0.001 && !custId) throw new Error('البيع بالدين يتطلب اختيار عميل');
     for (const l of cart) if (l.track && l.serials.length !== l.qty) throw new Error(`اختر السيريال للمنتج ${l.name}`);
     const payload = {
-      client_uid: uid(), customer_id: custId, discount: t.disc,
+      client_uid: uid(), pay_method: $('#paymethod').value, customer_id: custId, discount: t.disc,
       items: cart.map(l => l.custom ? { custom: true, name: l.name, qty: l.qty, price: l.price, cost: l.cost } : ({ product_id: l.pid, qty: l.qty, unit: l.unit, price: l.price, ...(l.track ? { serials: l.serials } : {}) })),
       ...(t.code ? { pay_currency: t.code, pay_amount: t.payForeign } : { paid: t.paid }),
     };
@@ -264,7 +266,7 @@ pages.pos = async function (el) {
     const custPhone = custId ? customers.find(c => c.id === Number(custId))?.phone : '';
     const preview = {
       id: null, created_at: nowLocal(), cashier: state.user.name, customer: custName, customer_phone: custPhone, subtotal: t.sub, discount: t.disc, total: t.total, paid: t.paid,
-      pay_currency: t.code, pay_foreign: t.payForeign || 0, items: cart.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, price: l.price })),
+      pay_method: $('#paymethod').value, pay_currency: t.code, pay_foreign: t.payForeign || 0, items: cart.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, price: l.price })),
     };
     const queueIt = () => {
       if (cart.some(l => l.track)) throw new Error('لا يمكن إتمام بيع منتج ذي سيريال بدون اتصال');
@@ -278,7 +280,7 @@ pages.pos = async function (el) {
     let r;
     try { r = await api('/sales', 'POST', payload); }
     catch (e) { if (e.offline) return queueIt(); throw e; }
-    cart.length = 0; $('#paid').value = ''; $('#disc').value = '0';
+    cart.length = 0; $('#paymethod').value = 'cash'; $('#paid').value = ''; $('#disc').value = '0';
     toast('تم البيع بنجاح');
     showReceiptById(r.id);
     pages.pos(el); // refresh stock & balances

@@ -211,6 +211,7 @@ module.exports = (app, auth) => {
       from, to, branch: br,
       summary: { ...summary, returns: round2(rr.total), net_sales: round2(summary.revenue - rr.total), gross_profit: gross, expenses: round2(exp), profit: round2(gross - exp), debt_collected: collected, payables },
       daily, top, stock, by_currency: [...cur.values()],
+      by_method: db.prepare(`SELECT pay_method method,COUNT(*) n,COALESCE(SUM(paid),0) paid FROM sales s WHERE ${rng('s')} GROUP BY pay_method ORDER BY paid DESC`).all(...A),
     });
   }));
 };
