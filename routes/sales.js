@@ -25,6 +25,16 @@ module.exports = (app, auth) => {
       let subtotal = 0;
       const lines = [], needBase = new Map(), names = new Map(), usedSerials = new Set();
       for (const it of b.items) {
+        if (it.custom) { // quick item: not in the catalogue, no stock effect
+          const cname = String(it.name || '').trim().slice(0, 120), cq = Number(it.qty), cp = Number(it.price);
+          if (!cname) throw bad('اسم المنتج السريع مطلوب');
+          if (!(cq > 0)) throw bad('كمية غير صحيحة');
+          if (!(cp >= 0)) throw bad('سعر غير صحيح');
+          const cc = Math.max(Number(it.cost) || 0, 0);
+          subtotal += cp * cq;
+          lines.push({ p: { id: null, name: cname, cost: cc }, qty: cq, factor: 1, uname: '', price: cp, serialIds: null, base: 0, custom: true });
+          continue;
+        }
         const p = getProduct(it.product_id);
         if (!p) throw bad('منتج غير موجود');
         names.set(p.id, p.name);
@@ -83,7 +93,7 @@ module.exports = (app, auth) => {
         const ir = db.prepare('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost,unit,factor) VALUES(?,?,?,?,?,?,?,?)')
           .run(sid, l.p.id, l.p.name, l.qty, l.price, l.p.cost * l.factor, l.uname, l.factor);
         const itemId = Number(ir.lastInsertRowid);
-        addStock(l.p.id, branch, -l.base);
+        if (!l.custom) addStock(l.p.id, branch, -l.base);
         for (const sidn of l.serialIds || []) {
           db.prepare("UPDATE serials SET status='sold',sale_id=?,sale_item_id=?,sold_at=datetime('now','localtime') WHERE id=?").run(sid, itemId, sidn);
           serialLog(sidn, 'sold', sid, branch);

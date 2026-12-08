@@ -103,10 +103,10 @@ pages.pos = async function (el) {
   const cart = PosState.cart;
   const byId = new Map(products.map(p => [p.id, p]));
   // drop lines whose product disappeared or whose stock changed under us
-  for (let i = cart.length - 1; i >= 0; i--) if (!byId.has(cart[i].pid)) cart.splice(i, 1);
+  for (let i = cart.length - 1; i >= 0; i--) if (!cart[i].custom && !byId.has(cart[i].pid)) cart.splice(i, 1);
 
   el.innerHTML = `<div class="pos">
-    <div><div class="toolbar"><input class="grow" id="q" placeholder="ابحث بالاسم أو امسح الباركود ثم Enter" autofocus></div><div class="chips" id="chips"></div><div class="pgrid" id="grid"></div></div>
+    <div><div class="toolbar"><input class="grow" id="q" placeholder="ابحث بالاسم أو امسح الباركود ثم Enter" autofocus><button class="btn sec" id="quick" type="button">+ منتج سريع</button></div><div class="chips" id="chips"></div><div class="pgrid" id="grid"></div></div>
     <div class="panel"><h3>السلة</h3><div class="body">
       <div id="cart"></div>
       <div class="field" style="margin-top:12px"><label>العميل</label>
@@ -158,9 +158,9 @@ pages.pos = async function (el) {
   };
   const drawCart = () => {
     $('#cart').innerHTML = cart.length ? cart.map((l, i) => {
-      const p = byId.get(l.pid);
+      const p = l.custom ? null : byId.get(l.pid);
       return `<div class="cart-line"><div class="nm"><b>${esc(l.name)}</b><br>
-        ${p.units.length ? `<select data-u="${i}" class="unitsel">${unitsOf(p).map(u => `<option value="${esc(u.name)}" ${u.name === l.unit ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : `<small>${esc(l.unit)}</small>`}
+        ${p && p.units.length ? `<select data-u="${i}" class="unitsel">${unitsOf(p).map(u => `<option value="${esc(u.name)}" ${u.name === l.unit ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : `<small>${esc(l.unit)}</small>`}
         <small> ${money(l.price)}</small>${l.track ? `<br><button type="button" class="btn sm sec" data-ser="${i}">سيريال (${l.serials.length})</button>` : ''}</div>
         <input type="number" min="0.001" step="any" value="${l.qty}" data-q="${i}" ${l.track ? 'readonly' : ''}><b style="min-width:70px;text-align:left">${money(l.price * l.qty)}</b>
         <button class="btn sm danger" data-r="${i}">×</button></div>`;
@@ -206,6 +206,9 @@ pages.pos = async function (el) {
   }
 
   $('#grid').onclick = e => { const c = e.target.closest('.pcard'); if (c) addProduct(byId.get(Number(c.dataset.id))); };
+  $('#quick').onclick = () => modal('منتج سريع (بدون تعريف مسبق)',
+    '<div class="field"><label>الاسم</label><input name="name" required></div><div class="row"><div class="field"><label>السعر</label><input name="price" type="number" step="0.01" min="0" required></div><div class="field"><label>الكمية</label><input name="qty" type="number" step="any" min="0.001" value="1" required></div></div><div class="field"><label>التكلفة (اختياري، لحساب الربح)</label><input name="cost" type="number" step="0.01" min="0" value="0"></div>',
+    d => { cart.push({ custom: true, pid: null, name: d.name.trim(), unit: '', factor: 1, price: Number(d.price), cost: Number(d.cost) || 0, qty: Number(d.qty), track: false, serials: [] }); drawCart(); }, 'إضافة للسلة');
   $('#q').oninput = drawGrid;
   $('#chips').onclick = e => { const b = e.target.closest('[data-g]'); if (b) { grp = b.dataset.g; drawGrid(); } };
   $('#q').onkeydown = e => {
@@ -234,6 +237,7 @@ pages.pos = async function (el) {
     if (t.q != null) {
       const l = cart[t.q], p = byId.get(l.pid), v = Number(e.target.value);
       if (!(v > 0)) return drawCart();
+      if (l.custom) { l.qty = v; return drawCart(); }
       if (!allowNeg() && usedBase(p.id, l) + v * l.factor > p.qty + 1e-9) { toast('الكمية غير كافية', true); return drawCart(); }
       l.qty = v; drawCart();
     }
@@ -253,7 +257,7 @@ pages.pos = async function (el) {
     for (const l of cart) if (l.track && l.serials.length !== l.qty) throw new Error(`اختر السيريال للمنتج ${l.name}`);
     const payload = {
       client_uid: uid(), customer_id: custId, discount: t.disc,
-      items: cart.map(l => ({ product_id: l.pid, qty: l.qty, unit: l.unit, price: l.price, ...(l.track ? { serials: l.serials } : {}) })),
+      items: cart.map(l => l.custom ? { custom: true, name: l.name, qty: l.qty, price: l.price, cost: l.cost } : ({ product_id: l.pid, qty: l.qty, unit: l.unit, price: l.price, ...(l.track ? { serials: l.serials } : {}) })),
       ...(t.code ? { pay_currency: t.code, pay_amount: t.payForeign } : { paid: t.paid }),
     };
     const custName = custId ? customers.find(c => c.id === Number(custId))?.name : 'زبون نقدي';
@@ -265,7 +269,7 @@ pages.pos = async function (el) {
     const queueIt = () => {
       if (cart.some(l => l.track)) throw new Error('لا يمكن إتمام بيع منتج ذي سيريال بدون اتصال');
       setQueue([...getQueue(), { payload: { ...payload, offline: true, created_at: nowLocal() }, preview }]);
-      for (const l of cart) { const p = byId.get(l.pid); p.qty = Math.round((p.qty - l.qty * l.factor) * 1000) / 1000; }
+      for (const l of cart) { const p = byId.get(l.pid); if (p) p.qty = Math.round((p.qty - l.qty * l.factor) * 1000) / 1000; }
       lsSet('pos_cache', { products, customers, currencies, time: nowLocal() });
       cart.length = 0; updateBanner(); toast('تم حفظ الفاتورة على الجهاز وستُرسل عند عودة الاتصال');
       showReceipt(preview); drawGrid(); drawCart();
