@@ -7,7 +7,8 @@ module.exports = (app, auth) => {
   // ---------- settings ----------
   app.get('/api/settings', auth, wrap((req, res) => res.json(getSettings())));
   app.put('/api/settings', auth, adminOnly, wrap((req, res) => {
-    const allowed = ['store_name', 'currency', 'low_stock_default', 'expiry_days', 'receipt_footer', 'phone_country_code', 'scale_prefix', 'scale_mode'];
+    const allowed = ['store_name', 'currency', 'low_stock_default', 'expiry_days', 'receipt_footer', 'phone_country_code', 'scale_prefix', 'scale_mode', 'store_address', 'store_phone', 'receipt_paper'];
+    if ('receipt_paper' in req.body && !['80', 'a5'].includes(req.body.receipt_paper)) throw bad('حجم ورق غير صحيح');
     if ('scale_mode' in req.body && !['weight', 'price'].includes(req.body.scale_mode)) throw bad('نوع الميزان غير صحيح');
     tx(() => {
       for (const k of allowed) if (k in req.body)

@@ -106,7 +106,7 @@ module.exports = (app, auth) => {
   }));
   app.get('/api/sales/:id', auth, need('invoices', 'pos'), wrap((req, res) => {
     const sale = db.prepare(
-      `SELECT s.*,COALESCE(c.name,'زبون نقدي') customer,c.phone customer_phone FROM sales s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.id=?`
+      `SELECT s.*,COALESCE(c.name,'زبون نقدي') customer,c.phone customer_phone,u.name cashier FROM sales s LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN users u ON u.id=s.user_id WHERE s.id=?`
     ).get(req.params.id);
     if (!sale) throw Object.assign(new Error('غير موجود'), { status: 404 });
     sale.items = db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(req.params.id);

@@ -71,7 +71,7 @@ function modal(title, bodyHtml, onSave, saveLabel = 'حفظ', opts = {}) {
 }
 const confirmBox = (msg, fn) => modal('تأكيد', `<p>${esc(msg)}</p>`, fn, 'نعم');
 
-function printHtml(html, title = 'طباعة') {
+function printHtml(html, title = 'طباعة', extraCss = '') {
   const w = window.open('', '_blank', 'width=520,height=700');
   if (!w) return toast('اسمح بالنوافذ المنبثقة للطباعة', true);
   w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
@@ -80,7 +80,7 @@ function printHtml(html, title = 'طباعة') {
     .grand{font-weight:bold;font-size:17px;border-top:2px solid #000;margin-top:4px;padding-top:6px}
     .labels{display:flex;flex-wrap:wrap;gap:4px}.label{width:50mm;height:30mm;border:1px dashed #bbb;padding:1.5mm;text-align:center;overflow:hidden;page-break-inside:avoid;display:flex;flex-direction:column;justify-content:center}
     .label b{font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.label small{font-size:9px}.label svg{width:100%;height:12mm}.label .pr{font-size:13px;font-weight:bold}
-    @media print{.label{border:0}}</style></head><body>${html}</body></html>`);
+    @media print{.label{border:0}}${extraCss}</style></head><body>${html}</body></html>`);
   w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
 }
 

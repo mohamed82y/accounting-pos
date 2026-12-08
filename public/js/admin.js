@@ -8,7 +8,11 @@ pages.settings = async function (el) {
     <div class="field"><label>حد تنبيه المخزون الافتراضي</label><input name="low_stock_default" type="number" min="0" value="${esc(s.low_stock_default)}"></div></div>
     <div class="row"><div class="field"><label>تنبيه انتهاء الصلاحية قبل (أيام)</label><input name="expiry_days" type="number" min="0" value="${esc(s.expiry_days)}"></div>
     <div class="field"><label>مفتاح الدولة لواتساب (مثال 970 أو 972 أو 962)</label><input name="phone_country_code" value="${esc(s.phone_country_code)}"></div></div>
-    <div class="field"><label>نص أسفل الفاتورة</label><input name="receipt_footer" value="${esc(s.receipt_footer)}"></div>
+    <h4 style="margin:14px 0 6px">فاتورة الكاشير</h4>
+    <div class="row"><div class="field"><label>عنوان المتجر (يظهر أسفل الفاتورة)</label><input name="store_address" value="${esc(s.store_address)}" placeholder="غزة - النصر - بجوار ..."></div>
+    <div class="field"><label>رقم الجوال</label><input name="store_phone" value="${esc(s.store_phone)}"></div></div>
+    <div class="row"><div class="field"><label>نص أسفل الفاتورة</label><input name="receipt_footer" value="${esc(s.receipt_footer)}"></div>
+    <div class="field"><label>حجم ورق الطباعة</label><select name="receipt_paper"><option value="80" ${s.receipt_paper !== 'a5' ? 'selected' : ''}>طابعة حرارية 80mm</option><option value="a5" ${s.receipt_paper === 'a5' ? 'selected' : ''}>ورق A5</option></select></div></div>
     <h4 style="margin:14px 0 6px">الميزان الإلكتروني</h4>
     <p style="color:#64748b;font-size:13px;margin:0 0 8px">باركود الميزان 13 رقماً: بادئة + رمز المنتج (PLU) + 5 أرقام للوزن أو السعر + رقم تحقق. اضبط البادئة حسب ميزانك (غالباً 20 إلى 29).</p>
     <div class="row"><div class="field"><label>بادئة باركود الميزان</label><input name="scale_prefix" value="${esc(s.scale_prefix)}" maxlength="3"></div>

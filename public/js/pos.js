@@ -12,17 +12,66 @@ function parseScaleBarcode(code, products) {
   return qty > 0 ? { p, qty } : null;
 }
 
+// ---------- receipt design (cashier invoice) ----------
+const RECEIPT_CSS = `
+.rc{font-family:Tahoma,"Segoe UI",Arial,sans-serif;color:#111;font-size:12px;line-height:1.45;direction:rtl;background:#fff}
+.rc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;margin-bottom:6px;border-bottom:2px solid #111}
+.rc-logo{width:46px;height:46px;border-radius:50%;flex-shrink:0}
+.rc-store{font-size:21px;font-weight:700;flex:1;text-align:center}
+.rc-info{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;margin-bottom:6px}
+.rc-info div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px dotted #888;padding:1px 0}
+.rc-info span{color:#444}.rc-info b{font-weight:600}.rc-info .full{grid-column:1/-1}
+.rc-t,.rc-tot{width:100%;border-collapse:collapse;border:1px solid #111;margin-bottom:6px}
+.rc-t th,.rc-t td,.rc-tot td{border:1px solid #111;padding:2px 4px;font-size:12px}
+.rc-t th{background:#eee;font-weight:600;text-align:center}
+.rc-t td{text-align:center}.rc-t td.nm{text-align:right}.rc-t td.nm small{display:block;color:#555;font-size:10px}
+.rc-tot td:first-child{font-weight:600;width:58%}.rc-tot td:last-child{text-align:left;font-weight:700}
+.rc-tot tr.grand td{font-size:15px;background:#eee}.rc-tot tr.debt td{color:#b91c1c}
+.rc-foot{text-align:center;margin-top:8px}
+.rc-addr{border:1px solid #111;border-radius:10px;padding:4px 8px;font-weight:600}
+.rc-note{margin:6px 0 2px;font-size:11px;color:#333}
+.rc-qr svg{width:88px;height:88px;margin-top:4px}
+.rc-pend{text-align:center;color:#b45309;font-weight:600;margin-bottom:4px}
+`;
+function paperCss() {
+  return state.settings.receipt_paper === 'a5'
+    ? '@page{size:A5;margin:8mm}body{padding:0!important}.rc{font-size:14px}.rc-t th,.rc-t td,.rc-tot td{font-size:14px}.rc-qr svg{width:110px;height:110px}'
+    : '@page{size:80mm auto;margin:3mm}body{padding:0!important}.rc{width:74mm}';
+}
+document.head.insertAdjacentHTML('beforeend', `<style>${RECEIPT_CSS}.modal .rc{max-width:390px;margin:0 auto;padding:6px}</style>`);
+function qrSvg(text) {
+  try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch { return ''; }
+}
 function receiptHtml(s) {
-  const lines = s.items.map(i => `<tr><td>${esc(i.name)}${i.serials && i.serials.length ? `<br><small>${esc(i.serials.join('، '))}</small>` : ''}</td>
-    <td>${num(i.qty)} ${esc(i.unit || '')}</td><td>${money(i.price)}</td><td>${money(i.price * i.qty)}</td></tr>`).join('');
+  const [d, t = ''] = String(s.created_at || '').split(' ');
+  const date = d ? d.split('-').reverse().join('/') : '';
   const debt = Math.round((s.total - s.paid) * 100) / 100;
-  return `<p style="text-align:center"><b>${esc(state.settings.store_name)}</b><br>${s.id ? 'فاتورة #' + s.id + '<br>' : '<span style="color:#b45309">بانتظار المزامنة مع الخادم</span><br>'}${esc(s.created_at || '')}<br>العميل: ${esc(s.customer || 'زبون نقدي')}</p>
-    <table><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>المجموع</th></tr></thead><tbody>${lines}</tbody></table>
-    <div class="totals"><div><span>المجموع</span><b>${money(s.subtotal)}</b></div><div><span>الخصم</span><b>${money(s.discount)}</b></div>
-    <div class="grand"><span>الإجمالي</span><b>${money(s.total)}</b></div><div><span>المدفوع</span><b>${money(s.paid)}</b></div>
-    ${s.pay_currency ? `<div><span>المقبوض بعملة ${esc(s.pay_currency)}</span><b>${num(s.pay_foreign)}</b></div>` : ''}
-    ${debt > 0.001 ? `<div style="color:#dc2626"><span>المتبقي (دين)</span><b>${money(debt)}</b></div>` : ''}</div>
-    <p style="text-align:center;color:#64748b">${esc(state.settings.receipt_footer)}</p>`;
+  const rows = s.items.map((i, n) => `<tr><td>${n + 1}</td><td class="nm">${esc(i.name)}${i.unit && i.unit !== 'قطعة' ? ` <small>(${esc(i.unit)})</small>` : ''}${i.serials && i.serials.length ? `<small>${esc(i.serials.join('، '))}</small>` : ''}</td>
+    <td>${num(i.qty)}</td><td>${(Number(i.price) || 0).toFixed(2)}</td><td>${(i.price * i.qty).toFixed(2)}</td></tr>`).join('');
+  const st = state.settings;
+  const qr = s.id ? qrSvg(`INV:${s.id};TOTAL:${Number(s.total).toFixed(2)};DATE:${s.created_at}`) : '';
+  return `<div class="rc">
+    ${s.id ? '' : '<div class="rc-pend">بانتظار المزامنة مع الخادم</div>'}
+    <div class="rc-head"><img class="rc-logo" src="${location.origin}/icon.png" alt=""><div class="rc-store">${esc(st.store_name)}</div></div>
+    <div class="rc-info">
+      <div><span>التاريخ</span><b>${esc(date)}</b></div><div><span>الوقت</span><b>${esc(t)}</b></div>
+      <div><span>رقم</span><b>${s.id || '—'}</b></div><div><span>كاشير</span><b>${esc(s.cashier || '')}</b></div>
+      <div class="full"><span>الاسم</span><b>${esc(s.customer || 'زبون نقدي')}</b></div>
+    </div>
+    <table class="rc-t"><thead><tr><th style="width:9%">الرقم</th><th>اسم الصنف</th><th style="width:14%">كمية</th><th style="width:16%">سعر</th><th style="width:18%">الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
+    <table class="rc-tot">
+      <tr><td>الإجمالي</td><td>${Number(s.subtotal).toFixed(2)}</td></tr>
+      <tr><td>خصم</td><td>${Number(s.discount).toFixed(2)}</td></tr>
+      <tr class="grand"><td>صافي الفاتورة</td><td>${Number(s.total).toFixed(2)}</td></tr>
+      <tr><td>المبلغ المدفوع</td><td>${Number(s.paid).toFixed(2)}</td></tr>
+      ${s.pay_currency ? `<tr><td>المقبوض بعملة ${esc(s.pay_currency)}</td><td>${num(s.pay_foreign)}</td></tr>` : ''}
+      <tr class="${debt > 0.001 ? 'debt' : ''}"><td>المبلغ المتبقي</td><td>${debt > 0.001 ? debt.toFixed(2) : '0.00'}</td></tr>
+    </table>
+    <div class="rc-foot">
+      ${st.store_address || st.store_phone ? `<div class="rc-addr">${esc(st.store_address || '')}${st.store_address && st.store_phone ? ' - ' : ''}${st.store_phone ? 'جوال: ' + esc(st.store_phone) : ''}</div>` : ''}
+      ${st.receipt_footer ? `<div class="rc-note">${esc(st.receipt_footer)}</div>` : ''}
+      ${qr ? `<div class="rc-qr">${qr}</div>` : ''}
+    </div></div>`;
 }
 function receiptText(s) {
   const debt = Math.round((s.total - s.paid) * 100) / 100;
@@ -34,7 +83,7 @@ function showReceipt(s) {
   const bg = modal(s.id ? 'فاتورة #' + s.id : 'فاتورة (محفوظة على الجهاز)', `<div id="receipt">${receiptHtml(s)}</div>
     <div class="field no-print" style="margin-top:12px"><label>رقم واتساب للعميل</label><input id="waphone" value="${esc(s.customer_phone || '')}" placeholder="مثال 0599123456"></div>
     <div style="display:flex;gap:8px"><button type="button" class="btn sec" id="pr">طباعة</button><button type="button" class="btn ok" id="wa">إرسال عبر واتساب</button></div>`, null, '', { noFocus: true });
-  $('#pr', bg).onclick = () => { printHtml($('#receipt', bg).innerHTML, 'فاتورة'); track('طباعة فاتورة', String(s.id || 'محلية')); };
+  $('#pr', bg).onclick = () => { printHtml($('#receipt', bg).innerHTML, 'فاتورة', RECEIPT_CSS + paperCss()); track('طباعة فاتورة', String(s.id || 'محلية')); };
   $('#wa', bg).onclick = () => waSend($('#waphone', bg).value, receiptText(s), 'فاتورة ' + (s.id || ''));
 }
 async function showReceiptById(id) { showReceipt(await api('/sales/' + id)); }
@@ -204,7 +253,7 @@ pages.pos = async function (el) {
     const custName = custId ? customers.find(c => c.id === Number(custId))?.name : 'زبون نقدي';
     const custPhone = custId ? customers.find(c => c.id === Number(custId))?.phone : '';
     const preview = {
-      id: null, created_at: nowLocal(), customer: custName, customer_phone: custPhone, subtotal: t.sub, discount: t.disc, total: t.total, paid: t.paid,
+      id: null, created_at: nowLocal(), cashier: state.user.name, customer: custName, customer_phone: custPhone, subtotal: t.sub, discount: t.disc, total: t.total, paid: t.paid,
       pay_currency: t.code, pay_foreign: t.payForeign || 0, items: cart.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, price: l.price })),
     };
     const queueIt = () => {
