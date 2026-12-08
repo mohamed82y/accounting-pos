@@ -138,3 +138,6 @@ label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
 textarea{resize:vertical}
 details summary{cursor:pointer;color:var(--primary);margin:6px 0}
 @media(max-width:760px){.urow{grid-template-columns:1fr 1fr}}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.chips:empty{display:none}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 14px;cursor:pointer;font:inherit}
+.chip.on{background:var(--primary);color:#fff;border-color:var(--primary)}

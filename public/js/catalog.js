@@ -12,11 +12,12 @@ function barcodeSvg(text) {
 pages.products = async function (el) {
   const canEdit = hasPerm('products.edit'), canSer = hasPerm('serials'), canLabel = hasPerm('labels') || canEdit;
   el.innerHTML = `<div class="toolbar no-print"><input class="grow" id="q" placeholder="بحث بالاسم أو الباركود أو الفئة أو رمز الميزان">
-    ${canLabel ? '<button class="btn sec" id="labels">طباعة ملصقات باركود</button>' : ''}${canEdit ? '<button class="btn" id="add">+ منتج جديد</button>' : ''}</div>
-    <div class="panel"><div class="tablewrap"><table><thead><tr>${canLabel ? '<th style="width:30px"></th>' : ''}<th>#</th><th>المنتج</th><th>الفئة</th><th>الباركود</th><th>الميزان</th><th>التكلفة</th><th>السعر</th><th>الكمية</th><th>الصلاحية</th><th class="no-print"></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+    <select id="gf"><option value="">كل المجموعات</option></select>
+    ${canEdit ? '<button class="btn sec" id="grps">المجموعات</button>' : ''}${canLabel ? '<button class="btn sec" id="labels">طباعة ملصقات باركود</button>' : ''}${canEdit ? '<button class="btn" id="add">+ منتج جديد</button>' : ''}</div>
+    <div class="panel"><div class="tablewrap"><table><thead><tr>${canLabel ? '<th style="width:30px"></th>' : ''}<th>#</th><th>المنتج</th><th>المجموعة</th><th>الباركود</th><th>الميزان</th><th>التكلفة</th><th>السعر</th><th>الكمية</th><th>الصلاحية</th><th class="no-print"></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
   const form = p => `
     <div class="field"><label>اسم المنتج</label><input name="name" value="${esc(p.name)}" required></div>
-    <div class="row"><div class="field"><label>الفئة</label><input name="category" value="${esc(p.category)}"></div>
+    <div class="row"><div class="field"><label>المجموعة</label><input name="category" list="grplist" value="${esc(p.category)}" placeholder="اختر أو اكتب مجموعة جديدة"><datalist id="grplist">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
     <div class="field"><label>الباركود</label><div style="display:flex;gap:6px"><input name="barcode" id="bc" value="${esc(p.barcode)}"><button type="button" class="btn sec sm" id="genbc" title="توليد باركود داخلي">توليد</button></div></div></div>
     <div class="row"><div class="field"><label>الوحدة الأساسية (للمخزون)</label><input name="base_unit" value="${esc(p.base_unit || 'قطعة')}" placeholder="قطعة / كيلو / لتر"></div>
     <div class="field"><label>رمز الميزان (PLU) — اختياري</label><input name="plu" value="${esc(p.plu)}" placeholder="مثال 00012"></div></div>
@@ -44,7 +45,11 @@ pages.products = async function (el) {
     bg.addEventListener('click', e => { if (e.target.dataset.rm != null) e.target.closest('.urow').remove(); });
     $('#genbc', bg).onclick = guard(async () => { $('#bc', bg).value = (await api('/barcode/next')).barcode; });
   };
-  let list = [];
+  let list = [], groups = [];
+  const loadGroups = async () => {
+    groups = await api('/groups'); const cur = $('#gf').value;
+    $('#gf').innerHTML = '<option value="">كل المجموعات</option>' + groups.map(g => `<option ${g === cur ? 'selected' : ''}>${esc(g)}</option>`).join('');
+  };
   const draw = () => {
     $('#tb').innerHTML = list.length ? list.map(p => `<tr>${canLabel ? `<td><input type="checkbox" data-sel="${p.id}"></td>` : ''}<td>${p.id}</td><td>${esc(p.name)}${p.track_serial ? ' <span class="badge amber">سيريال</span>' : ''}${p.units.length ? ` <span class="badge green">${p.units.length} وحدات</span>` : ''}</td><td>${esc(p.category)}</td><td>${esc(p.barcode)}</td><td>${esc(p.plu)}</td>
       <td>${money(p.cost)}</td><td>${money(p.price)}</td>
@@ -53,9 +58,18 @@ pages.products = async function (el) {
       ${isAdmin() ? ` <button class="btn sm danger" data-d="${p.id}">حذف</button>` : ''}</td></tr>`).join('')
       : `<tr><td class="empty" colspan="11">لا توجد منتجات</td></tr>`;
   };
-  const load = guard(async () => { list = await api('/products?q=' + encodeURIComponent($('#q').value)); draw(); });
+  const load = guard(async () => { list = await api('/products?q=' + encodeURIComponent($('#q').value)); const g = $('#gf').value; if (g) list = list.filter(p => p.category === g); draw(); });
+  $('#gf').onchange = load;
+  if (canEdit) $('#grps').onclick = () => {
+    const bg = modal('المجموعات', '<div id="glist"></div><div class="field" style="margin-top:10px"><label>مجموعة جديدة</label><div style="display:flex;gap:6px"><input id="gname" placeholder="مثال: مشروبات"><button type="button" class="btn" id="gadd">إضافة</button></div></div>', null, null);
+    const paint = () => { $('#glist', bg).innerHTML = groups.length ? groups.map(g => `<div class="urow" style="grid-template-columns:1fr auto"><b>${esc(g)}</b><button type="button" class="btn sm danger" data-gd="${esc(g)}">حذف</button></div>`).join('') : '<p style="color:#64748b">لا توجد مجموعات</p>'; };
+    paint();
+    $('#gname', bg).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#gadd', bg).click(); } };
+    $('#gadd', bg).onclick = guard(async () => { const n = $('#gname', bg).value.trim(); if (!n) return; await api('/groups', 'POST', { name: n }); $('#gname', bg).value = ''; await loadGroups(); paint(); });
+    bg.addEventListener('click', guard(async e => { const g = e.target.dataset.gd; if (g == null || !confirm(`حذف المجموعة "${g}"؟ المنتجات تبقى بدون مجموعة.`)) return; await api('/groups/' + encodeURIComponent(g), 'DELETE'); await loadGroups(); paint(); load(); }));
+  };
   let t; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(load, 250); };
-  if (canEdit) $('#add').onclick = () => { const bg = modal('منتج جديد', form({ units: [] }), async (d, b) => { await api('/products', 'POST', collect(d, b)); toast('تمت الإضافة'); load(); }, 'حفظ', { wide: true }); wireForm(bg); };
+  if (canEdit) $('#add').onclick = () => { const bg = modal('منتج جديد', form({ units: [] }), async (d, b) => { await api('/products', 'POST', collect(d, b)); toast('تمت الإضافة'); loadGroups(); load(); }, 'حفظ', { wide: true }); wireForm(bg); };
   if (canLabel) $('#labels').onclick = () => {
     const ids = [...el.querySelectorAll('[data-sel]:checked')].map(x => Number(x.dataset.sel));
     const sel = list.filter(p => ids.includes(p.id));
@@ -83,7 +97,7 @@ pages.products = async function (el) {
         async d => { if (!String(d.serials || '').trim()) throw new Error('أدخل رقماً واحداً على الأقل'); const r = await api(`/products/${ser}/serials`, 'POST', { serials: d.serials }); toast(`أُضيف ${r.added} رقم`); load(); }, 'إضافة');
     }
   });
-  await load();
+  await loadGroups(); await load();
 };
 
 // ---------- customers ----------

@@ -57,6 +57,22 @@ function writeUnits(pid, units) {
 module.exports = (app, auth) => {
   const adminOnly = need('*');
 
+  // ---------- product groups ----------
+  const groupNames = () => db.prepare("SELECT name FROM product_groups UNION SELECT category FROM products WHERE active=1 AND category<>'' ORDER BY 1").all().map(r => r.name);
+  app.get('/api/groups', auth, need('products.view', 'pos'), wrap((req, res) => res.json(groupNames())));
+  app.post('/api/groups', auth, need('products.edit'), wrap((req, res) => {
+    const name = String(req.body.name || '').trim();
+    if (!name) throw bad('اسم المجموعة مطلوب');
+    db.prepare('INSERT OR IGNORE INTO product_groups(name) VALUES(?)').run(name);
+    res.json(groupNames());
+  }));
+  app.delete('/api/groups/:name', auth, need('products.edit'), wrap((req, res) => {
+    tx(() => {
+      db.prepare('DELETE FROM product_groups WHERE name=?').run(req.params.name);
+      db.prepare("UPDATE products SET category='' WHERE category=?").run(req.params.name);
+    });
+    res.json(groupNames());
+  }));
   // ---------- products ----------
   app.get('/api/products', auth, need('products.view', 'pos'), wrap((req, res) => {
     const q = `%${req.query.q || ''}%`;
@@ -80,6 +96,7 @@ module.exports = (app, auth) => {
       const r = db.prepare('INSERT INTO products(name,category,barcode,plu,price,cost,qty,min_qty,expiry_date,track_serial,base_unit) VALUES(?,?,?,?,?,?,0,?,?,?,?)')
         .run(b.name, b.category, b.barcode, b.plu, b.price, b.cost, b.min_qty, b.expiry, b.track, b.base_unit);
       const pid = Number(r.lastInsertRowid);
+      if (b.category) db.prepare('INSERT OR IGNORE INTO product_groups(name) VALUES(?)').run(b.category);
       writeUnits(pid, b.units);
       if (!b.track && b.qty) setStock(pid, req.branchId, b.qty);
       return pid;
@@ -99,6 +116,7 @@ module.exports = (app, auth) => {
     tx(() => {
       db.prepare('UPDATE products SET name=?,category=?,barcode=?,plu=?,price=?,cost=?,min_qty=?,expiry_date=?,track_serial=?,base_unit=? WHERE id=?')
         .run(b.name, b.category, b.barcode, b.plu, b.price, b.cost, b.min_qty, b.expiry, b.track, b.base_unit, id);
+      if (b.category) db.prepare('INSERT OR IGNORE INTO product_groups(name) VALUES(?)').run(b.category);
       writeUnits(id, b.units);
       if (!b.track && b.qty !== null) setStock(id, req.branchId, b.qty);
     });

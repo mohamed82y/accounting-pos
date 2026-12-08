@@ -1,6 +1,6 @@
 'use strict';
 const L = require('../lib');
-const { db, wrap, bad, tx, need, round2, r3, getStock, addStock, serialLog, currencyRate, branchScope } = L;
+const { db, wrap, bad, tx, need, round2, r3, getStock, addStock, serialLog, currencyRate, branchScope, getSettings } = L;
 
 function resolveUnit(p, name) {
   if (!name || name === p.base_unit) return { factor: 1, uname: p.base_unit, uprice: p.price };
@@ -52,7 +52,7 @@ module.exports = (app, auth) => {
         subtotal += price * qty;
         lines.push({ p, qty, factor, uname, price, serialIds, base });
       }
-      if (!offline) for (const [pid, n] of needBase) {
+      if (!offline && getSettings().allow_negative_stock !== '1') for (const [pid, n] of needBase) {
         const have = getStock(pid, branch);
         if (have < n - 1e-9) throw bad(`الكمية غير كافية للمنتج: ${names.get(pid)} (المتوفر ${have})`);
       }

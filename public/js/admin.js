@@ -17,6 +17,8 @@ pages.settings = async function (el) {
     <p style="color:#64748b;font-size:13px;margin:0 0 8px">باركود الميزان 13 رقماً: بادئة + رمز المنتج (PLU) + 5 أرقام للوزن أو السعر + رقم تحقق. اضبط البادئة حسب ميزانك (غالباً 20 إلى 29).</p>
     <div class="row"><div class="field"><label>بادئة باركود الميزان</label><input name="scale_prefix" value="${esc(s.scale_prefix)}" maxlength="3"></div>
     <div class="field"><label>الرقم المضمّن في الباركود</label><select name="scale_mode"><option value="weight" ${s.scale_mode !== 'price' ? 'selected' : ''}>الوزن (غرام)</option><option value="price" ${s.scale_mode === 'price' ? 'selected' : ''}>السعر</option></select></div></div>
+    <h4 style="margin:14px 0 6px">المخزون</h4>
+    <div class="field"><label>البيع عند نفاد المخزون أو لمنتج غير مُدخل كمية</label><select name="allow_negative_stock"><option value="0" ${s.allow_negative_stock !== '1' ? 'selected' : ''}>ممنوع (لا يُباع أكثر من المتوفر)</option><option value="1" ${s.allow_negative_stock === '1' ? 'selected' : ''}>مسموح (يصبح المخزون بالسالب)</option></select></div>
     <button class="btn">حفظ</button></form></div></div>
     <div class="panel"><h3>العملات وأسعار الصرف</h3><div class="body">
       <p style="color:#64748b;font-size:13px;margin-top:0">سعر الصرف = كم ${esc(s.currency)} تساوي وحدة واحدة من العملة. مثال: دولار = 3.6</p>

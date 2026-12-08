@@ -106,7 +106,7 @@ pages.pos = async function (el) {
   for (let i = cart.length - 1; i >= 0; i--) if (!byId.has(cart[i].pid)) cart.splice(i, 1);
 
   el.innerHTML = `<div class="pos">
-    <div><div class="toolbar"><input class="grow" id="q" placeholder="ابحث بالاسم أو امسح الباركود ثم Enter" autofocus></div><div class="pgrid" id="grid"></div></div>
+    <div><div class="toolbar"><input class="grow" id="q" placeholder="ابحث بالاسم أو امسح الباركود ثم Enter" autofocus></div><div class="chips" id="chips"></div><div class="pgrid" id="grid"></div></div>
     <div class="panel"><h3>السلة</h3><div class="body">
       <div id="cart"></div>
       <div class="field" style="margin-top:12px"><label>العميل</label>
@@ -118,12 +118,17 @@ pages.pos = async function (el) {
       <button class="btn ok" id="pay" style="width:100%;margin-top:10px;padding:12px">إتمام البيع</button>
     </div></div></div>`;
 
+  const allowNeg = () => state.settings.allow_negative_stock === '1';
+  let grp = '';
   const usedBase = (pid, except) => cart.reduce((a, l) => a + (l.pid === pid && l !== except ? l.qty * l.factor : 0), 0);
   const unitsOf = p => [{ name: p.base_unit, factor: 1, price: p.price }, ...p.units];
   const drawGrid = () => {
     const q = $('#q').value.trim().toLowerCase();
-    const f = products.filter(p => !q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase() === q || (p.category || '').toLowerCase().includes(q));
-    $('#grid').innerHTML = f.length ? f.map(p => `<div class="pcard ${p.qty <= 0 ? 'out' : ''}" data-id="${p.id}"><b>${esc(p.name)}</b><span class="pr">${money(p.price)}</span>
+    const groups = [...new Set(products.map(p => p.category).filter(Boolean))].sort();
+    if (grp && !groups.includes(grp)) grp = '';
+    $('#chips').innerHTML = groups.length ? [''].concat(groups).map(g => `<button class="chip ${g === grp ? 'on' : ''}" data-g="${esc(g)}">${g ? esc(g) : 'الكل'}</button>`).join('') : '';
+    const f = products.filter(p => (!grp || p.category === grp) && (!q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase() === q || (p.category || '').toLowerCase().includes(q)));
+    $('#grid').innerHTML = f.length ? f.map(p => `<div class="pcard ${p.qty <= 0 && !allowNeg() ? 'out' : ''}" data-id="${p.id}"><b>${esc(p.name)}</b><span class="pr">${money(p.price)}</span>
       <small>المتوفر: ${num(p.qty)} ${esc(p.base_unit)}${p.track_serial ? ' · سيريال' : ''}${p.units.length ? ' · ' + p.units.length + ' وحدات' : ''}</small></div>`).join('')
       : '<p style="color:#64748b">لا توجد نتائج</p>';
   };
@@ -165,7 +170,7 @@ pages.pos = async function (el) {
   const addProduct = (p, unitName, qty = 1) => {
     if (p.track_serial && (offlineMode || state.offline)) return toast('المنتجات ذات السيريال لا تُباع بدون اتصال', true);
     const u = unitsOf(p).find(x => x.name === (unitName || p.base_unit)) || unitsOf(p)[0];
-    if (usedBase(p.id) + qty * u.factor > p.qty + 1e-9) return toast(`الكمية غير كافية (المتوفر ${num(p.qty)} ${p.base_unit})`, true);
+    if (!allowNeg() && usedBase(p.id) + qty * u.factor > p.qty + 1e-9) return toast(`الكمية غير كافية (المتوفر ${num(p.qty)} ${p.base_unit})`, true);
     let l = p.track_serial ? null : cart.find(x => x.pid === p.id && x.unit === u.name);
     if (l) l.qty = Math.round((l.qty + qty) * 1000) / 1000;
     else {
@@ -202,6 +207,7 @@ pages.pos = async function (el) {
 
   $('#grid').onclick = e => { const c = e.target.closest('.pcard'); if (c) addProduct(byId.get(Number(c.dataset.id))); };
   $('#q').oninput = drawGrid;
+  $('#chips').onclick = e => { const b = e.target.closest('[data-g]'); if (b) { grp = b.dataset.g; drawGrid(); } };
   $('#q').onkeydown = e => {
     if (e.key !== 'Enter') return;
     const v = $('#q').value.trim(); if (!v) return;
@@ -222,13 +228,13 @@ pages.pos = async function (el) {
     const t = e.target.dataset;
     if (t.u != null) {
       const l = cart[t.u], p = byId.get(l.pid), u = unitsOf(p).find(x => x.name === e.target.value);
-      if (usedBase(p.id, l) + l.qty * u.factor > p.qty + 1e-9) { toast('الكمية غير كافية بهذه الوحدة', true); return drawCart(); }
+      if (!allowNeg() && usedBase(p.id, l) + l.qty * u.factor > p.qty + 1e-9) { toast('الكمية غير كافية بهذه الوحدة', true); return drawCart(); }
       l.unit = u.name; l.factor = u.factor; l.price = u.price; drawCart();
     }
     if (t.q != null) {
       const l = cart[t.q], p = byId.get(l.pid), v = Number(e.target.value);
       if (!(v > 0)) return drawCart();
-      if (usedBase(p.id, l) + v * l.factor > p.qty + 1e-9) { toast('الكمية غير كافية', true); return drawCart(); }
+      if (!allowNeg() && usedBase(p.id, l) + v * l.factor > p.qty + 1e-9) { toast('الكمية غير كافية', true); return drawCart(); }
       l.qty = v; drawCart();
     }
   };

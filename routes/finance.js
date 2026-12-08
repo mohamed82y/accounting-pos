@@ -195,7 +195,7 @@ module.exports = (app, auth) => {
     const daily = db.prepare(`SELECT date(created_at) day,COUNT(*) invoices,SUM(total) total FROM sales s WHERE ${rng('s')} GROUP BY day ORDER BY day`).all(...A);
     const top = db.prepare(`SELECT i.name,SUM(i.qty*i.factor) qty,SUM(i.qty*i.price) total FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE ${rng('s')} GROUP BY i.name ORDER BY total DESC LIMIT 10`).all(...A);
     const collected = db.prepare('SELECT COALESCE(SUM(amount),0) v FROM debt_payments WHERE date(created_at)>=date(?) AND date(created_at)<=date(?)').get(from, to).v;
-    const stock = db.prepare('SELECT COALESCE(SUM(st.qty*p.cost),0) cost_value,COALESCE(SUM(st.qty*p.price),0) sale_value FROM stock st JOIN products p ON p.id=st.product_id WHERE p.active=1 AND (?=0 OR st.branch_id=?)').get(br, br);
+    const stock = db.prepare('SELECT COALESCE(SUM(MAX(st.qty,0)*p.cost),0) cost_value,COALESCE(SUM(MAX(st.qty,0)*p.price),0) sale_value FROM stock st JOIN products p ON p.id=st.product_id WHERE p.active=1 AND (?=0 OR st.branch_id=?)').get(br, br);
     const rr = db.prepare(
       `SELECT COALESCE(SUM(r.total),0) total FROM returns r WHERE ${rng('r')}`).get(...A);
     const lost = db.prepare(
