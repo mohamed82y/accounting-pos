@@ -35,9 +35,10 @@ pages.settings = async function (el) {
       <div class="field"><label>كلمة المرور ${sy.has_password ? '(محفوظة، اتركها فارغة للإبقاء عليها)' : ''}</label><input name="password" type="password" dir="ltr" autocomplete="new-password"></div></div>
       <label class="chk"><input type="checkbox" name="auto" ${sy.auto ? 'checked' : ''}> رفع تلقائي كل 5 دقائق</label>
       <p id="sst" style="font-size:13px;color:${sy.last_error ? '#dc2626' : '#64748b'}">${sy.last_error ? esc(sy.last_error) : sy.last_sync ? 'آخر رفع ناجح: ' + esc(sy.last_sync.replace('T', ' ').slice(0, 16)) + ' (UTC)' : 'لم يتم الرفع بعد'}</p>
-      <button class="btn">حفظ</button> <button type="button" class="btn ok" id="syrun">رفع الآن</button> <a class="btn sec" href="/owner.html" target="_blank">فتح لوحة المالك</a></form></div></div>`);
+      <button class="btn">حفظ</button> <button type="button" class="btn ok" id="syrun">رفع الآن</button> <button type="button" class="btn sec" id="syinsp">فحص بيانات الجوال</button> <a class="btn sec" href="/owner.html" target="_blank">فتح لوحة المالك</a></form></div></div>`);
     const syBody = () => { const f = new FormData($('#syf')); return { url: f.get('url'), key: f.get('key'), email: f.get('email'), password: f.get('password'), auto: f.get('auto') === 'on' }; };
     $('#syf').onsubmit = guard(async e => { e.preventDefault(); await api('/sync', 'PUT', syBody()); toast('تم الحفظ'); render(); });
+    $('#syinsp').onclick = guard(async () => { await api('/sync', 'PUT', syBody()); const r = await api('/sync/inspect'); modal('بيانات تطبيق الجوال (قراءة فقط)', `<pre dir="ltr" style="white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto;text-align:left">${esc(JSON.stringify(r, null, 2))}</pre>`, null); });
     $('#syrun').onclick = guard(async () => { await api('/sync', 'PUT', syBody()); const r = await api('/sync/run', 'POST'); toast(`تم الرفع: ${r.invoices} فاتورة، ${r.accounts} حساب`); render(); });
   }
   $('#sf').onsubmit = guard(async e => {

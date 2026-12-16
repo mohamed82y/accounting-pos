@@ -50,6 +50,7 @@ async function http(url, opts) {
   return { ok: r.ok, status: r.status, j, text };
 }
 
+const PUSH_ROW = 2; // row 1 belongs to the phone app; never overwrite it
 let running = false;
 async function pushNow() {
   const c = cfg();
@@ -64,7 +65,7 @@ async function pushNow() {
     const u = await http(url + '/rest/v1/shop_data?on_conflict=id', {
       method: 'POST',
       headers: { apikey: c.key, authorization: 'Bearer ' + a.j.access_token, 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ id: 1, data: JSON.stringify(snap), updated_at: new Date().toISOString(), updated_by: c.email }),
+      body: JSON.stringify({ id: PUSH_ROW, data: JSON.stringify(snap), updated_at: new Date().toISOString(), updated_by: c.email }),
     });
     if (!u.ok) throw new Error('فشل رفع البيانات (' + u.status + '): ' + (u.j?.message || u.text.slice(0, 120)));
     setCfg('last_sync', new Date().toISOString()); setCfg('last_error', '');
@@ -74,9 +75,29 @@ async function pushNow() {
   } finally { running = false; }
 }
 
+const brief = v => typeof v === 'string' ? (v.length > 40 ? v.slice(0, 40) + '…' : v) : v;
+async function inspectRemote() {
+  const c = cfg();
+  if (!c.url || !c.key || !c.email || !c.password) throw new Error('أكمل بيانات الربط أولاً');
+  const url = c.url.replace(/\/+$/, '');
+  const a = await http(url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: c.key, 'content-type': 'application/json' }, body: JSON.stringify({ email: c.email, password: c.password }) });
+  if (!a.ok) throw new Error('فشل تسجيل الدخول: ' + (a.j?.error_description || a.j?.msg || a.status));
+  const g = await http(url + '/rest/v1/shop_data?id=eq.1&select=data,updated_at,updated_by', { headers: { apikey: c.key, authorization: 'Bearer ' + a.j.access_token } });
+  if (!g.ok) throw new Error('تعذر قراءة البيانات (' + g.status + ')');
+  if (!g.j?.length) return { empty: true };
+  let d; try { d = JSON.parse(g.j[0].data); } catch { throw new Error('بيانات الصف 1 ليست JSON'); }
+  const out = {};
+  for (const [k, v] of Object.entries(d)) {
+    if (Array.isArray(v)) out[k] = { type: 'list', count: v.length, sample: v[0] && typeof v[0] === 'object' ? Object.fromEntries(Object.entries(v[0]).map(([a, b]) => [a, brief(b)])) : brief(v[0]) };
+    else if (v && typeof v === 'object') out[k] = { type: 'object', keys: Object.keys(v).length, sample_keys: Object.keys(v).slice(0, 5) };
+    else out[k] = { type: typeof v, value: brief(v) };
+  }
+  return { updated_at: g.j[0].updated_at, updated_by: g.j[0].updated_by, fields: out };
+}
+
 function startAuto() {
   const t = setInterval(() => { if (cfg().auto === '1') pushNow().catch(() => {}); }, 5 * 60 * 1000);
   t.unref?.();
 }
 
-module.exports = { cfg, setCfg, KEYS, pushNow, startAuto, buildSnapshot };
+module.exports = { inspectRemote, cfg, setCfg, KEYS, pushNow, startAuto, buildSnapshot };

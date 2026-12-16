@@ -16,6 +16,9 @@ module.exports = (app, auth) => {
     if ('auto' in b) sync.setCfg('auto', b.auto ? '1' : '0');
     res.json(syncView());
   }));
+  app.get('/api/sync/inspect', auth, adminOnly, async (req, res) => {
+    try { res.json(await sync.inspectRemote()); } catch (e) { res.status(400).json({ error: e.message }); }
+  });
   app.post('/api/sync/run', auth, adminOnly, async (req, res) => {
     try { res.json({ ok: true, ...(await sync.pushNow()), ...syncView() }); }
     catch (e) { res.status(400).json({ error: e.message }); }
