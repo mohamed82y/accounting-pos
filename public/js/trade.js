@@ -17,7 +17,6 @@ pages.dashboard = async function (el) {
       ${card('g-amber', num(d.low_stock_count), 'منتجات منخفضة المخزون', 'warn')}
       ${card('g-purple', num(d.debts_count), 'الديون النشطة', 'wallet')}
       ${card('g-orange', num(d.expiring_count), 'منتجات وشيكة الانتهاء', 'clock')}
-      ${hasPerm('cheques') ? card('g-rose', num(d.cheques_due), 'شيكات مستحقة خلال 7 أيام', 'cheque') : ''}
     </div>
     <div class="grid2">
       <div class="panel"><h3>آخر المبيعات</h3><div class="tablewrap"><table>

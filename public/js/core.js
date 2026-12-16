@@ -131,7 +131,6 @@ const ROUTES = [
   ['customers', 'العملاء', 'users', 'customers'],
   ['invoices', 'الفواتير والمرتجعات', 'receipt', 'invoices'],
   ['debts', 'الديون', 'wallet', 'debts'],
-  ['cheques', 'الشيكات', 'cheque', 'cheques'],
   ['purchases', 'المشتريات', 'truck', 'purchases'],
   ['suppliers', 'الموردين', 'users', 'suppliers'],
   ['transfers', 'تحويل بين الفروع', 'swap', 'transfers'],
