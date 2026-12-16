@@ -102,6 +102,7 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'غير موجود' 
 app.use(express.static(path.join(__dirname, 'public')));
 
 if (require.main === module) {
+  require('./sync').startAuto();
   app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}  (admin / admin123)`));
 }
 module.exports = app;

@@ -25,6 +25,21 @@ pages.settings = async function (el) {
       <table><thead><tr><th>الرمز</th><th>الاسم</th><th>السعر</th><th></th></tr></thead><tbody>
       ${currencies.map(c => `<tr><td>${esc(c.code)} ${esc(c.symbol)}</td><td>${esc(c.name)}</td><td>${num(c.rate)}</td><td style="white-space:nowrap"><button class="btn sm sec" data-e="${esc(c.code)}">تعديل</button> <button class="btn sm danger" data-d="${esc(c.code)}">حذف</button></td></tr>`).join('') || '<tr><td class="empty" colspan="4">لا توجد عملات إضافية</td></tr>'}</tbody></table>
       <button class="btn" id="addc" style="margin-top:10px">+ عملة</button></div></div></div>`;
+  const sy = await api('/sync').catch(() => null);
+  if (sy) {
+    el.insertAdjacentHTML('beforeend', `<div class="panel" style="margin-top:16px"><h3>لوحة المالك على الجوال (مزامنة)</h3><div class="body">
+      <p style="color:#64748b;font-size:13px;margin-top:0">يرفع البرنامج نسخة للقراءة فقط (مبيعات، أرباح، ديون، مخزون) إلى حسابك على Supabase، وتفتحها من الجوال عبر صفحة لوحة المالك. لا تُعدَّل أي بيانات من الجوال.</p>
+      <form id="syf"><div class="row"><div class="field"><label>رابط Supabase</label><input name="url" dir="ltr" value="${esc(sy.url)}" placeholder="https://xxxx.supabase.co"></div>
+      <div class="field"><label>المفتاح العام (publishable)</label><input name="key" dir="ltr" value="${esc(sy.key)}"></div></div>
+      <div class="row"><div class="field"><label>البريد الإلكتروني (حساب المزامنة)</label><input name="email" dir="ltr" value="${esc(sy.email)}"></div>
+      <div class="field"><label>كلمة المرور ${sy.has_password ? '(محفوظة، اتركها فارغة للإبقاء عليها)' : ''}</label><input name="password" type="password" dir="ltr" autocomplete="new-password"></div></div>
+      <label class="chk"><input type="checkbox" name="auto" ${sy.auto ? 'checked' : ''}> رفع تلقائي كل 5 دقائق</label>
+      <p id="sst" style="font-size:13px;color:${sy.last_error ? '#dc2626' : '#64748b'}">${sy.last_error ? esc(sy.last_error) : sy.last_sync ? 'آخر رفع ناجح: ' + esc(sy.last_sync.replace('T', ' ').slice(0, 16)) + ' (UTC)' : 'لم يتم الرفع بعد'}</p>
+      <button class="btn">حفظ</button> <button type="button" class="btn ok" id="syrun">رفع الآن</button> <a class="btn sec" href="/owner.html" target="_blank">فتح لوحة المالك</a></form></div></div>`);
+    const syBody = () => { const f = new FormData($('#syf')); return { url: f.get('url'), key: f.get('key'), email: f.get('email'), password: f.get('password'), auto: f.get('auto') === 'on' }; };
+    $('#syf').onsubmit = guard(async e => { e.preventDefault(); await api('/sync', 'PUT', syBody()); toast('تم الحفظ'); render(); });
+    $('#syrun').onclick = guard(async () => { await api('/sync', 'PUT', syBody()); const r = await api('/sync/run', 'POST'); toast(`تم الرفع: ${r.invoices} فاتورة، ${r.accounts} حساب`); render(); });
+  }
   $('#sf').onsubmit = guard(async e => {
     e.preventDefault();
     state.settings = await api('/settings', 'PUT', Object.fromEntries(new FormData(e.target)));

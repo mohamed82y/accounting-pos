@@ -4,6 +4,23 @@ const { db, wrap, bad, tx, need, hashPassword, getSettings, ROLES } = require('.
 module.exports = (app, auth) => {
   const adminOnly = need('*');
 
+  // ---------- owner dashboard sync (Supabase) ----------
+  const sync = require('../sync');
+  const syncView = () => { const c = sync.cfg(); return { url: c.url || '', key: c.key || '', email: c.email || '', has_password: !!c.password, auto: c.auto === '1', last_sync: c.last_sync || '', last_error: c.last_error || '' }; };
+  app.get('/api/sync', auth, adminOnly, wrap((req, res) => res.json(syncView())));
+  app.put('/api/sync', auth, adminOnly, wrap((req, res) => {
+    const b = req.body || {};
+    if (b.url && !/^https:\/\//i.test(String(b.url).trim()) && !/^http:\/\/localhost/i.test(String(b.url).trim())) throw bad('الرابط يجب أن يبدأ بـ https://');
+    for (const k of ['url', 'key', 'email']) if (k in b) sync.setCfg(k, String(b[k]).trim());
+    if (b.password) sync.setCfg('password', String(b.password));
+    if ('auto' in b) sync.setCfg('auto', b.auto ? '1' : '0');
+    res.json(syncView());
+  }));
+  app.post('/api/sync/run', auth, adminOnly, async (req, res) => {
+    try { res.json({ ok: true, ...(await sync.pushNow()), ...syncView() }); }
+    catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
   // ---------- settings ----------
   app.get('/api/settings', auth, wrap((req, res) => res.json(getSettings())));
   app.put('/api/settings', auth, adminOnly, wrap((req, res) => {
