@@ -1,7 +1,7 @@
 'use strict';
 // Pushes a read-only snapshot of the shop to Supabase (table shop_data, row id=1)
 // in the format expected by public/owner.html (the owner's phone dashboard).
-const { db, round2, getSettings, customerDebts, supplierBalances } = require('./lib');
+const { db, tx, round2, getSettings, customerDebts, supplierBalances } = require('./lib');
 
 db.exec('CREATE TABLE IF NOT EXISTS sync_config(key TEXT PRIMARY KEY, value TEXT)');
 const KEYS = ['url', 'key', 'email', 'password', 'auto', 'last_sync', 'last_error'];
@@ -95,9 +95,61 @@ async function inspectRemote() {
   return { updated_at: g.j[0].updated_at, updated_by: g.j[0].updated_by, fields: out };
 }
 
+// ---- import from the phone app (read-only on the cloud side) ----
+db.exec('CREATE TABLE IF NOT EXISTS mobile_import(mid TEXT PRIMARY KEY, kind TEXT, created_at TEXT DEFAULT (datetime(\'now\',\'localtime\')))');
+async function fetchPhone() {
+  const c = cfg();
+  if (!c.url || !c.key || !c.email || !c.password) throw new Error('أكمل بيانات الربط أولاً');
+  const url = c.url.replace(/\/+$/, '');
+  const a = await http(url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: c.key, 'content-type': 'application/json' }, body: JSON.stringify({ email: c.email, password: c.password }) });
+  if (!a.ok) throw new Error('فشل تسجيل الدخول: ' + (a.j?.error_description || a.j?.msg || a.status));
+  const g = await http(url + '/rest/v1/shop_data?id=eq.1&select=data', { headers: { apikey: c.key, authorization: 'Bearer ' + a.j.access_token } });
+  if (!g.ok) throw new Error('تعذر قراءة البيانات (' + g.status + ')');
+  if (!g.j?.length || !String(g.j[0].data || '').trim()) throw new Error('لا توجد بيانات من الجوال بعد. شغّل المزامنة من التطبيق أولاً.');
+  let d; try { d = JSON.parse(g.j[0].data); } catch { throw new Error('بيانات الجوال غير مقروءة'); }
+  if (d.app !== 'aseel' || !Array.isArray(d.transactions)) throw new Error('الصف الأول لا يحتوي بيانات تطبيق الجوال (ربما كُتب عليه من البرنامج). افتح تطبيق الجوال وأجرِ أي تعديل ليرفع بياناته، ثم أعد المحاولة.');
+  return d;
+}
+// Expenses (payment vouchers on 5xxx accounts) and supplier payment vouchers; each phone voucher id is imported once.
+async function importPhone(apply) {
+  const d = await fetchPhone();
+  const acc = new Map((d.accounts || []).map(a => [String(a.code), a]));
+  const done = new Set(db.prepare('SELECT mid FROM mobile_import').all().map(r => r.mid));
+  const plan = { expenses: [], supplier_payments: [], skipped: { already: 0, receipts: 0, other: 0 } };
+  for (const t of d.transactions) {
+    const mid = String(t.id);
+    if (done.has(mid)) { plan.skipped.already++; continue; }
+    const a = acc.get(String(t.accountCode));
+    const amount = Math.abs(Number(t.amount) || 0);
+    const date = /^\d{4}-\d\d-\d\d/.test(String(t.date)) ? String(t.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const note = t.note && t.note !== 'بدون بيان' ? String(t.note) : '';
+    if (!a || !(amount > 0)) { plan.skipped.other++; continue; }
+    if (t.type === 'سند صرف' && a.type === 'مصروفات') plan.expenses.push({ mid, title: note || a.name, category: a.name, amount, date });
+    else if (t.type === 'سند صرف' && a.party === 'supplier') plan.supplier_payments.push({ mid, supplier: String(a.name).trim(), phone: a.phone || '', amount, note, date });
+    else if (t.type === 'سند قبض') plan.skipped.receipts++;
+    else plan.skipped.other++;
+  }
+  const summary = { expenses: plan.expenses.length, expenses_total: round2(plan.expenses.reduce((s, x) => s + x.amount, 0)), supplier_payments: plan.supplier_payments.length, supplier_total: round2(plan.supplier_payments.reduce((s, x) => s + x.amount, 0)), skipped: plan.skipped };
+  if (!apply) return { applied: false, ...summary };
+  tx(() => {
+    const mark = db.prepare('INSERT OR IGNORE INTO mobile_import(mid,kind) VALUES(?,?)');
+    for (const e of plan.expenses) {
+      db.prepare('INSERT INTO expenses(title,category,amount,created_at) VALUES(?,?,?,?)').run(e.title, e.category, e.amount, e.date + ' 12:00:00');
+      mark.run(e.mid, 'expense');
+    }
+    for (const p of plan.supplier_payments) {
+      let s = db.prepare('SELECT id FROM suppliers WHERE trim(name)=?').get(p.supplier);
+      const sid = s ? s.id : Number(db.prepare('INSERT INTO suppliers(name,phone) VALUES(?,?)').run(p.supplier, p.phone).lastInsertRowid);
+      db.prepare('INSERT INTO supplier_payments(supplier_id,amount,note,created_at) VALUES(?,?,?,?)').run(sid, p.amount, p.note || 'سند صرف من الجوال', p.date + ' 12:00:00');
+      mark.run(p.mid, 'supplier_payment');
+    }
+  });
+  return { applied: true, ...summary };
+}
+
 function startAuto() {
   const t = setInterval(() => { if (cfg().auto === '1') pushNow().catch(() => {}); }, 5 * 60 * 1000);
   t.unref?.();
 }
 
-module.exports = { inspectRemote, cfg, setCfg, KEYS, pushNow, startAuto, buildSnapshot };
+module.exports = { importPhone, inspectRemote, cfg, setCfg, KEYS, pushNow, startAuto, buildSnapshot };
