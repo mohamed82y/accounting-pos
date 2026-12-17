@@ -20,7 +20,7 @@ module.exports = (app, auth) => {
     try { res.json(await sync.inspectRemote()); } catch (e) { res.status(400).json({ error: e.message }); }
   });
   app.post('/api/sync/import', auth, adminOnly, async (req, res) => {
-    try { res.json(await sync.importPhone(!!req.body?.apply)); } catch (e) { res.status(400).json({ error: e.message }); }
+    try { res.json(await sync.importPhone(!!req.body?.apply, { branch: req.branchId, userId: req.user.id })); } catch (e) { res.status(400).json({ error: e.message }); }
   });
   app.post('/api/sync/run', auth, adminOnly, async (req, res) => {
     try { res.json({ ok: true, ...(await sync.pushNow()), ...syncView() }); }

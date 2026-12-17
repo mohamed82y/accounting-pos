@@ -35,16 +35,25 @@ pages.settings = async function (el) {
       <div class="field"><label>كلمة المرور ${sy.has_password ? '(محفوظة، اتركها فارغة للإبقاء عليها)' : ''}</label><input name="password" type="password" dir="ltr" autocomplete="new-password"></div></div>
       <label class="chk"><input type="checkbox" name="auto" ${sy.auto ? 'checked' : ''}> رفع تلقائي كل 5 دقائق</label>
       <p id="sst" style="font-size:13px;color:${sy.last_error ? '#dc2626' : '#64748b'}">${sy.last_error ? esc(sy.last_error) : sy.last_sync ? 'آخر رفع ناجح: ' + esc(sy.last_sync.replace('T', ' ').slice(0, 16)) + ' (UTC)' : 'لم يتم الرفع بعد'}</p>
-      <button class="btn">حفظ</button> <button type="button" class="btn ok" id="syrun">رفع الآن</button> <button type="button" class="btn" id="syimp" style="background:#7c3aed">استيراد المصاريف والسندات من الجوال</button> <button type="button" class="btn sec" id="syinsp">فحص بيانات الجوال</button> <a class="btn sec" href="/owner.html" target="_blank">فتح لوحة المالك</a></form></div></div>`);
+      <button class="btn">حفظ</button> <button type="button" class="btn ok" id="syrun">رفع الآن</button> <button type="button" class="btn" id="syimp" style="background:#7c3aed">استيراد من الجوال (فواتير وسندات ومصاريف)</button> <button type="button" class="btn sec" id="syinsp">فحص بيانات الجوال</button> <a class="btn sec" href="/owner.html" target="_blank">فتح لوحة المالك</a></form></div></div>`);
     const syBody = () => { const f = new FormData($('#syf')); return { url: f.get('url'), key: f.get('key'), email: f.get('email'), password: f.get('password'), auto: f.get('auto') === 'on' }; };
     $('#syf').onsubmit = guard(async e => { e.preventDefault(); await api('/sync', 'PUT', syBody()); toast('تم الحفظ'); render(); });
     $('#syimp').onclick = guard(async () => {
       await api('/sync', 'PUT', syBody());
       const r = await api('/sync/import', 'POST', { apply: false });
       const sk = r.skipped;
-      if (!r.expenses && !r.supplier_payments) return toast(`لا يوجد جديد للاستيراد (مستورد سابقاً: ${sk.already}، سندات قبض متجاهلة: ${sk.receipts}، أخرى: ${sk.other})`);
-      confirmBox(`سيتم استيراد من الجوال: • ${r.expenses} مصروف بإجمالي ${money(r.expenses_total)} • ${r.supplier_payments} سند صرف لموردين بإجمالي ${money(r.supplier_total)}. متجاهَل: سندات قبض ${sk.receipts}، أخرى ${sk.other}. كل سند يُستورد مرة واحدة فقط. متابعة؟`,
-        async () => { const x = await api('/sync/import', 'POST', { apply: true }); toast(`تم الاستيراد: ${x.expenses} مصروف و${x.supplier_payments} سند صرف`); });
+      const parts = [
+        r.sales && `${r.sales} فاتورة مبيعات (${money(r.sales_total)})`, r.purchases && `${r.purchases} فاتورة مشتريات (${money(r.purchases_total)})`,
+        r.receipts && `${r.receipts} سند قبض (${money(r.receipts_total)})`, r.expenses && `${r.expenses} مصروف (${money(r.expenses_total)})`,
+        r.supplier_payments && `${r.supplier_payments} سند صرف لموردين (${money(r.supplier_total)})`].filter(Boolean);
+      if (!parts.length) return toast(`لا يوجد جديد للاستيراد (مستورد سابقاً: ${sk.already}، مرتجعات غير مستوردة: ${sk.returns}، أخرى: ${sk.other})`);
+      const created = [r.new_products && `${r.new_products} منتج`, r.new_customers && `${r.new_customers} عميل`, r.new_suppliers && `${r.new_suppliers} مورد`].filter(Boolean);
+      confirmBox(`سيتم استيراد من الجوال: ${parts.join(' • ')}.${created.length ? ' وسيُنشأ تلقائياً: ' + created.join('، ') + '.' : ''} غير مستورد: مرتجعات ${sk.returns}، أخرى ${sk.other}.${r.taxed_invoices ? ` تنبيه: ${r.taxed_invoices} فاتورة فيها ضريبة وتُسجَّل بإجماليها.` : ''} كل سجل يُستورد مرة واحدة فقط. خذ نسخة من data.db أولاً. متابعة؟`,
+        async () => {
+          const x = await api('/sync/import', 'POST', { apply: true });
+          toast(`تم الاستيراد: ${x.sales} مبيعات، ${x.purchases} مشتريات، ${x.receipts} سند قبض، ${x.expenses} مصروف`);
+          if (x.diffs_count) setTimeout(() => modal(`فروقات أرصدة عن الجوال (${x.diffs_count})`, `<p style="font-size:13px;color:#64748b">غالباً سببها أرصدة افتتاحية أو مرتجعات في الجوال لم تُستورد.</p><table><thead><tr><th>الحساب</th><th>في الجوال</th><th>هنا</th></tr></thead><tbody>${x.diffs.map(f => `<tr><td>${esc(f.kind)}: ${esc(f.name)}</td><td>${money(f.phone)}</td><td>${money(f.here)}</td></tr>`).join('')}</tbody></table>`, null), 300);
+        });
     });
     $('#syinsp').onclick = guard(async () => { await api('/sync', 'PUT', syBody()); const r = await api('/sync/inspect'); modal('بيانات تطبيق الجوال (قراءة فقط)', `<pre dir="ltr" style="white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto;text-align:left">${esc(JSON.stringify(r, null, 2))}</pre>`, null); });
     $('#syrun').onclick = guard(async () => { await api('/sync', 'PUT', syBody()); const r = await api('/sync/run', 'POST'); toast(`تم الرفع: ${r.invoices} فاتورة، ${r.accounts} حساب`); render(); });

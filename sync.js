@@ -1,7 +1,7 @@
 'use strict';
 // Pushes a read-only snapshot of the shop to Supabase (table shop_data, row id=1)
 // in the format expected by public/owner.html (the owner's phone dashboard).
-const { db, tx, round2, getSettings, customerDebts, supplierBalances } = require('./lib');
+const { db, tx, round2, addStock, setStock, getSettings, customerDebts, supplierBalances } = require('./lib');
 
 db.exec('CREATE TABLE IF NOT EXISTS sync_config(key TEXT PRIMARY KEY, value TEXT)');
 const KEYS = ['url', 'key', 'email', 'password', 'auto', 'last_sync', 'last_error'];
@@ -110,41 +110,136 @@ async function fetchPhone() {
   if (d.app !== 'aseel' || !Array.isArray(d.transactions)) throw new Error('الصف الأول لا يحتوي بيانات تطبيق الجوال (ربما كُتب عليه من البرنامج). افتح تطبيق الجوال وأجرِ أي تعديل ليرفع بياناته، ثم أعد المحاولة.');
   return d;
 }
-// Expenses (payment vouchers on 5xxx accounts) and supplier payment vouchers; each phone voucher id is imported once.
-async function importPhone(apply) {
+const ROLLBACK = new Error('rollback');
+db.exec('CREATE TABLE IF NOT EXISTS mobile_map(key TEXT PRIMARY KEY, id INTEGER NOT NULL)');
+// Imports from the phone app (each phone record is imported once, tracked in mobile_import):
+//  - expenses (payment vouchers on 5xxx accounts), supplier payment vouchers, customer receipt vouchers
+//  - sales and purchase invoices (stock, customers, suppliers and products are matched by name/barcode or created)
+// Sale/purchase returns are not imported (no matching document in this system) and are only counted.
+async function importPhone(apply, opts = {}) {
   const d = await fetchPhone();
+  const branch = Number(opts.branch) || 1, userId = opts.userId || null;
   const acc = new Map((d.accounts || []).map(a => [String(a.code), a]));
+  const phoneItems = new Map((d.items || []).map(i => [String(i.id), i]));
+  const phoneStock = new Map();
+  for (const [k, v] of Object.entries(d.stock || {})) { const iid = k.split(':')[1]; phoneStock.set(iid, (phoneStock.get(iid) || 0) + (Number(v) || 0)); }
   const done = new Set(db.prepare('SELECT mid FROM mobile_import').all().map(r => r.mid));
-  const plan = { expenses: [], supplier_payments: [], skipped: { already: 0, receipts: 0, other: 0 } };
-  for (const t of d.transactions) {
-    const mid = String(t.id);
-    if (done.has(mid)) { plan.skipped.already++; continue; }
-    const a = acc.get(String(t.accountCode));
-    const amount = Math.abs(Number(t.amount) || 0);
-    const date = /^\d{4}-\d\d-\d\d/.test(String(t.date)) ? String(t.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
-    const note = t.note && t.note !== 'بدون بيان' ? String(t.note) : '';
-    if (!a || !(amount > 0)) { plan.skipped.other++; continue; }
-    if (t.type === 'سند صرف' && a.type === 'مصروفات') plan.expenses.push({ mid, title: note || a.name, category: a.name, amount, date });
-    else if (t.type === 'سند صرف' && a.party === 'supplier') plan.supplier_payments.push({ mid, supplier: String(a.name).trim(), phone: a.phone || '', amount, note, date });
-    else if (t.type === 'سند قبض') plan.skipped.receipts++;
-    else plan.skipped.other++;
+  const sum = { expenses: 0, expenses_total: 0, supplier_payments: 0, supplier_total: 0, receipts: 0, receipts_total: 0,
+    sales: 0, sales_total: 0, purchases: 0, purchases_total: 0, new_products: 0, new_customers: 0, new_suppliers: 0, taxed_invoices: 0,
+    skipped: { already: 0, returns: 0, other: 0 } };
+  const touched = { customers: new Map(), suppliers: new Map() };
+  const created = new Set();
+  const day = v => (/^\d{4}-\d\d-\d\d/.test(String(v)) ? String(v).slice(0, 10) : new Date().toISOString().slice(0, 10)) + ' 12:00:00';
+  const getMap = k => db.prepare('SELECT id FROM mobile_map WHERE key=?').get(k)?.id;
+  const setMap = (k, id) => db.prepare('INSERT OR REPLACE INTO mobile_map(key,id) VALUES(?,?)').run(k, id);
+
+  const partyFor = (kind, a) => {
+    const key = (kind === 'customer' ? 'cust:' : 'supp:') + a.code, table = kind === 'customer' ? 'customers' : 'suppliers';
+    let id = getMap(key);
+    if (id && !db.prepare(`SELECT 1 FROM ${table} WHERE id=?`).get(id)) id = null;
+    if (!id) {
+      const row = db.prepare(`SELECT id FROM ${table} WHERE trim(name)=?`).get(String(a.name).trim());
+      if (row) id = row.id;
+      else { id = Number(db.prepare(`INSERT INTO ${table}(name,phone) VALUES(?,?)`).run(String(a.name).trim(), a.phone || '').lastInsertRowid); sum[kind === 'customer' ? 'new_customers' : 'new_suppliers']++; }
+      setMap(key, id);
+    }
+    touched[kind === 'customer' ? 'customers' : 'suppliers'].set(id, a);
+    return id;
+  };
+  const productFor = itemId => {
+    const it = phoneItems.get(String(itemId)); if (!it) return null;
+    const key = 'item:' + it.id;
+    let id = getMap(key);
+    if (id && !db.prepare('SELECT 1 FROM products WHERE id=?').get(id)) id = null;
+    if (!id) {
+      const bar = String(it.barcode || '').trim();
+      let row = bar ? db.prepare('SELECT id FROM products WHERE barcode=?').get(bar) : null;
+      if (!row) row = db.prepare('SELECT id FROM products WHERE active=1 AND trim(name)=?').get(String(it.name).trim());
+      if (row) id = row.id;
+      else {
+        const barOk = bar && !db.prepare('SELECT 1 FROM products WHERE barcode=?').get(bar) && !db.prepare('SELECT 1 FROM product_units WHERE barcode=?').get(bar);
+        id = Number(db.prepare('INSERT INTO products(name,category,barcode,plu,price,cost,qty,min_qty,expiry_date,track_serial,base_unit) VALUES(?,?,?,?,?,?,0,?,?,0,?)')
+          .run(String(it.name).trim(), '', barOk ? bar : '', '', Number(it.price) || 0, Number(it.cost) || 0, Number(it.minQty) || 0, it.expiry || null, String(it.unit || 'قطعة')).lastInsertRowid);
+        created.add(id); sum.new_products++;
+      }
+      setMap(key, id);
+    }
+    return id;
+  };
+
+  try {
+    tx(() => {
+      const mark = db.prepare('INSERT OR IGNORE INTO mobile_import(mid,kind) VALUES(?,?)');
+      // vouchers: oldest first
+      for (const t of [...d.transactions].reverse()) {
+        const mid = String(t.id);
+        if (done.has(mid)) { sum.skipped.already++; continue; }
+        const a = acc.get(String(t.accountCode));
+        const amount = Math.abs(Number(t.amount) || 0);
+        const note = t.note && t.note !== 'بدون بيان' ? String(t.note) : '';
+        if (!a || !(amount > 0)) { sum.skipped.other++; continue; }
+        if (t.type === 'سند صرف' && a.type === 'مصروفات') {
+          db.prepare('INSERT INTO expenses(title,category,amount,created_at) VALUES(?,?,?,?)').run(note || a.name, a.name, amount, day(t.date));
+          mark.run(mid, 'expense'); sum.expenses++; sum.expenses_total += amount;
+        } else if (t.type === 'سند صرف' && a.party === 'supplier') {
+          db.prepare('INSERT INTO supplier_payments(supplier_id,amount,note,created_at) VALUES(?,?,?,?)').run(partyFor('supplier', a), amount, note || 'سند صرف من الجوال', day(t.date));
+          mark.run(mid, 'supplier_payment'); sum.supplier_payments++; sum.supplier_total += amount;
+        } else if (t.type === 'سند قبض' && a.party === 'customer') {
+          db.prepare('INSERT INTO debt_payments(customer_id,amount,note,created_at) VALUES(?,?,?,?)').run(partyFor('customer', a), amount, note || 'سند قبض من الجوال', day(t.date));
+          mark.run(mid, 'receipt'); sum.receipts++; sum.receipts_total += amount;
+        } else sum.skipped.other++;
+      }
+      // invoices: oldest first
+      for (const inv of [...(d.invoices || [])].reverse()) {
+        const mid = 'inv:' + inv.id;
+        if (done.has(mid)) { sum.skipped.already++; continue; }
+        const type = inv.type;
+        if (type === 'SALE_RETURN' || type === 'PURCHASE_RETURN') { sum.skipped.returns++; continue; }
+        const a = acc.get(String(inv.accountCode));
+        const isSale = type === 'SALE';
+        if (!a || !(isSale || type === 'PURCHASE') || a.party !== (isSale ? 'customer' : 'supplier') || !Array.isArray(inv.lines) || !inv.lines.length) { sum.skipped.other++; continue; }
+        const lines = [];
+        for (const l of inv.lines) {
+          const pid = productFor(l.itemId); if (!pid) continue;
+          lines.push({ pid, name: phoneItems.get(String(l.itemId)).name, qty: Number(l.qty) || 0, price: Number(l.price) || 0, cost: Number(l.cost) || 0 });
+        }
+        if (!lines.length) { sum.skipped.other++; continue; }
+        const partyId = partyFor(isSale ? 'customer' : 'supplier', a);
+        const total = round2(Number(inv.total) || 0), paid = round2(Math.min(Math.max(Number(inv.paid) || 0, 0), total)), disc = round2(Number(inv.discount) || 0);
+        if (Number(inv.tax) > 0) sum.taxed_invoices++;
+        if (isSale) {
+          const sid = Number(db.prepare('INSERT INTO sales(customer_id,user_id,subtotal,discount,total,paid,branch_id,client_uid,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+            .run(partyId, userId, round2(total + disc), disc, total, paid, branch, 'phone-' + inv.id, day(inv.date)).lastInsertRowid);
+          for (const l of lines) {
+            db.prepare('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost,unit,factor) VALUES(?,?,?,?,?,?,?,1)').run(sid, l.pid, l.name, l.qty, l.price, l.cost, '');
+            if (!created.has(l.pid)) addStock(l.pid, branch, -l.qty);
+          }
+          sum.sales++; sum.sales_total += total;
+        } else {
+          const pid2 = Number(db.prepare('INSERT INTO purchases(supplier_id,user_id,total,paid,branch_id,created_at) VALUES(?,?,?,?,?,?)').run(partyId, userId, total, paid, branch, day(inv.date)).lastInsertRowid);
+          for (const l of lines) {
+            db.prepare('INSERT INTO purchase_items(purchase_id,product_id,name,qty,cost,unit,factor) VALUES(?,?,?,?,?,?,1)').run(pid2, l.pid, l.name, l.qty, l.price, '');
+            if (!created.has(l.pid)) addStock(l.pid, branch, l.qty);
+          }
+          sum.purchases++; sum.purchases_total += total;
+        }
+        mark.run(mid, isSale ? 'sale' : 'purchase');
+      }
+      // products created from the phone start with the phone's current stock
+      for (const [key, id] of db.prepare("SELECT key,id FROM mobile_map WHERE key LIKE 'item:%'").all().map(r => [r.key, r.id]))
+        if (created.has(id)) setStock(id, branch, round2(phoneStock.get(key.slice(5)) || 0));
+      if (!apply) throw ROLLBACK;
+    });
+  } catch (e) { if (e !== ROLLBACK) throw e; }
+
+  for (const k of ['expenses_total', 'supplier_total', 'receipts_total', 'sales_total', 'purchases_total']) sum[k] = round2(sum[k]);
+  // compare balances with the phone for the parties involved (only meaningful after applying)
+  const diffs = [];
+  if (apply) {
+    for (const [id, a] of touched.customers) { const ours = customerDebts(id)[0]?.debt ?? 0; if (Math.abs(ours - (Number(a.balance) || 0)) > 0.01) diffs.push({ kind: 'عميل', name: a.name, phone: round2(Number(a.balance) || 0), here: ours }); }
+    for (const [id, a] of touched.suppliers) { const ours = supplierBalances(id)[0]?.balance ?? 0; if (Math.abs(ours - (Number(a.balance) || 0)) > 0.01) diffs.push({ kind: 'مورد', name: a.name, phone: round2(Number(a.balance) || 0), here: ours }); }
   }
-  const summary = { expenses: plan.expenses.length, expenses_total: round2(plan.expenses.reduce((s, x) => s + x.amount, 0)), supplier_payments: plan.supplier_payments.length, supplier_total: round2(plan.supplier_payments.reduce((s, x) => s + x.amount, 0)), skipped: plan.skipped };
-  if (!apply) return { applied: false, ...summary };
-  tx(() => {
-    const mark = db.prepare('INSERT OR IGNORE INTO mobile_import(mid,kind) VALUES(?,?)');
-    for (const e of plan.expenses) {
-      db.prepare('INSERT INTO expenses(title,category,amount,created_at) VALUES(?,?,?,?)').run(e.title, e.category, e.amount, e.date + ' 12:00:00');
-      mark.run(e.mid, 'expense');
-    }
-    for (const p of plan.supplier_payments) {
-      let s = db.prepare('SELECT id FROM suppliers WHERE trim(name)=?').get(p.supplier);
-      const sid = s ? s.id : Number(db.prepare('INSERT INTO suppliers(name,phone) VALUES(?,?)').run(p.supplier, p.phone).lastInsertRowid);
-      db.prepare('INSERT INTO supplier_payments(supplier_id,amount,note,created_at) VALUES(?,?,?,?)').run(sid, p.amount, p.note || 'سند صرف من الجوال', p.date + ' 12:00:00');
-      mark.run(p.mid, 'supplier_payment');
-    }
-  });
-  return { applied: true, ...summary };
+  return { applied: !!apply, ...sum, diffs: diffs.slice(0, 30), diffs_count: diffs.length };
 }
 
 function startAuto() {
