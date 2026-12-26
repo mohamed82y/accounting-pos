@@ -120,6 +120,9 @@ const ICONS = {
   branch: ic('<path d="M3 21V9l9-5 9 5v12M9 21v-6h6v6"/>'),
   swap: ic('<path d="M7 7h13l-3-3M17 17H4l3 3"/>'),
   log: ic('<path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/>'),
+  home: ic('<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>'),
+  chev: ic('<path d="M6 9l6 6 6-6"/>'),
+  trend: ic('<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'),
   barcode: ic('<path d="M4 5v14M8 5v14M12 5v14M16 5v14M20 5v14"/>'),
 };
 
@@ -141,6 +144,13 @@ const ROUTES = [
   ['settings', 'الإعدادات والعملات', 'gear', '*'],
   ['users', 'المستخدمين', 'shield', '*'],
   ['audit', 'سجل الرقابة', 'log', '*'],
+];
+const NAV_GROUPS = [
+  { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['invoices', 'customers', 'debts'] },
+  { key: 'purchases', label: 'المشتريات', icon: 'cart', cls: 'c-buy', items: ['purchases', 'suppliers'] },
+  { key: 'stock', label: 'الأصناف والمخزون', icon: 'box', cls: 'c-stock', items: ['products', 'serials', 'transfers'] },
+  { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports'], single: true },
+  { key: 'admin', label: 'الإدارة', icon: 'gear', cls: 'c-admin', items: ['branches', 'settings', 'users', 'audit'] },
 ];
 const routeName = () => (location.hash.replace('#/', '') || 'dashboard');
 let lastRoute = null;
@@ -167,23 +177,55 @@ async function render() {
   if (lastRoute !== route[0]) { lastRoute = route[0]; track('فتح شاشة', route[1]); }
   const branchHtml = isAdmin() && state.branches.length > 1
     ? `<select id="branchSel" title="الفرع الحالي">${state.branches.map(b => `<option value="${b.id}" ${b.id === state.branch.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>`
-    : `<div class="branchname">${esc(state.branch?.name || '')}</div>`;
+    : '';
+  const isPos = route[0] === 'pos';
+  document.body.classList.toggle('posmode', isPos);
+  clearInterval(window._posClock);
+  const link = r => `<a href="#/${r[0]}" class="${r[0] === route[0] ? 'active' : ''}">${ICONS[r[2]]}<span>${r[1]}</span></a>`;
+  const byName = n => visible.find(r => r[0] === n);
+  const openSet = lsGet('nav_open', {});
+  const grpHtml = NAV_GROUPS.map(g => {
+    const items = g.items.map(byName).filter(Boolean);
+    if (!items.length) return '';
+    if (g.single) return `<a href="#/${items[0][0]}" class="grphead ${g.cls} ${items[0][0] === route[0] ? 'active' : ''}">${ICONS[g.icon]}<span>${g.label}</span></a>`;
+    const has = items.some(r => r[0] === route[0]);
+    const open = openSet[g.key] !== undefined ? openSet[g.key] : has;
+    return `<div class="grp ${open || has && openSet[g.key] === undefined ? 'open' : ''}" data-k="${g.key}"><button type="button" class="grphead ${g.cls}">${ICONS[g.icon]}<span>${g.label}</span><i class="chev">${ICONS.chev}</i></button><div class="grpitems">${items.map(link).join('')}</div></div>`;
+  }).join('');
+  const exp = byName('expenses');
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, '/');
+  const roleName = state.roles[state.user.role] || state.user.role;
+  const headInfo = `<span class="pill role">${ICONS.shield}${esc(roleName)}</span><span class="pill sync" id="syncpill"></span><span class="pill date">${today}</span>`;
+  const posBar = `<div class="posbar no-print"><div class="pbrand"><span class="logo"><img src="icon.png" alt=""></span><b>${esc(state.settings.store_name)}</b></div>
+      <div class="pclock" id="pclock"></div>
+      <div class="pbtns"><span class="pill sync" id="syncpill"></span><a class="pbtn" href="#/invoices">${ICONS.receipt}<span>الفواتير</span></a><a class="pbtn" href="#/dashboard">${ICONS.home}<span>الرئيسية</span></a><a class="pbtn out" id="logout2">${ICONS.out}<span>خروج</span></a></div></div>`;
   root.innerHTML = `
     <div class="topbar no-print"><button id="menu">☰</button><b>${esc(state.settings.store_name)}</b></div>
-    <div id="app">
-      <aside id="side">
-        <div class="brand">${esc(state.settings.store_name)} <span style="color:#38bdf8;width:22px;display:inline-flex">${ICONS.cart}</span></div>
-        <div class="branchbox">${branchHtml}<div class="whoami">${esc(state.user.name)} · ${esc(state.roles[state.user.role] || state.user.role)}</div></div>
+    ${isPos ? posBar : ''}
+    <div id="app" class="${isPos ? 'posapp' : ''}">
+      ${isPos ? '' : `<aside id="side">
+        <div class="brand"><span class="logo"><img src="icon.png" alt=""></span><div><b>${esc(state.settings.store_name)}</b><small>إدارة المبيعات والمخزون</small></div></div>
+        ${branchHtml ? `<div class="branchbox">${branchHtml}</div>` : `<div class="branchbox"><div class="branchname">${esc(state.branch?.name || '')}</div></div>`}
         <nav>
-          ${visible.map(r => `<a href="#/${r[0]}" class="${r[0] === route[0] ? 'active' : ''}">${ICONS[r[2]]}<span>${r[1]}</span></a>`).join('')}
-          <a class="logout" id="logout">${ICONS.out}<span>خروج</span></a>
+          <div class="quicknav">${byName('dashboard') ? `<a href="#/dashboard" class="qhome ${route[0] === 'dashboard' ? 'active' : ''}">${ICONS.home}<span>الرئيسية</span></a>` : ''}${byName('pos') ? `<a href="#/pos" class="qpos">${ICONS.cart}<span>POS</span></a>` : ''}</div>
+          ${grpHtml}
         </nav>
-      </aside>
-      <main id="main"><div id="offbar" class="offbar hidden"></div><h1>${route[1]}</h1><div id="page">جارٍ التحميل...</div></main>
+        <div class="pinned">${exp ? `<a href="#/expenses" class="pin ${route[0] === 'expenses' ? 'active' : ''}">${ICONS.money}<span>المصاريف والإيرادات الأخرى</span></a>` : ''}</div>
+        <div class="usercard"><span class="avatar">${esc((state.user.name || '?').slice(0, 1))}</span><div><b>${esc(state.user.name)}</b><small>${esc(roleName)}</small></div><button type="button" id="logout" title="خروج">${ICONS.out}</button></div>
+      </aside>`}
+      <main id="main"><div id="offbar" class="offbar hidden"></div>${isPos ? '' : `<div class="pagehead no-print"><h1>${route[1]}</h1><div class="headinfo">${headInfo}</div></div>`}<div id="page">جارٍ التحميل...</div></main>
     </div>`;
-  $('#menu').onclick = () => $('#side').classList.toggle('open');
-  $('#side').onclick = e => { if (e.target.closest('a[href]')) $('#side').classList.remove('open'); };
-  $('#logout').onclick = async () => { try { await api('/logout', 'POST'); } catch { } logoutLocal(); };
+  if (isPos) {
+    const tick = () => { const e = $('#pclock'); if (e) e.textContent = new Date().toLocaleTimeString('en-GB'); };
+    tick(); window._posClock = setInterval(tick, 1000);
+    $('#logout2').onclick = async () => { try { await api('/logout', 'POST'); } catch { } logoutLocal(); };
+  }
+  root.querySelectorAll('.grphead[type=button]').forEach(b => b.onclick = () => {
+    const g = b.parentElement, o = lsGet('nav_open', {}); g.classList.toggle('open'); o[g.dataset.k] = g.classList.contains('open'); lsSet('nav_open', o);
+  });
+  $('#menu').onclick = () => $('#side')?.classList.toggle('open');
+  if ($('#side')) $('#side').onclick = e => { if (e.target.closest('a[href]')) $('#side').classList.remove('open'); };
+  if ($('#logout')) $('#logout').onclick = async () => { try { await api('/logout', 'POST'); } catch { } logoutLocal(); };
   const bs = $('#branchSel');
   if (bs) bs.onchange = () => { state.branch = state.branches.find(b => b.id === Number(bs.value)); lsSet('branch', state.branch.id); lastRoute = null; render(); };
   updateBanner();
@@ -215,6 +257,11 @@ function setOffline(v) {
   if (!v) syncPending();
 }
 function updateBanner() {
+  const q0 = getQueue(), pill = $('#syncpill');
+  if (pill) {
+    pill.className = 'pill sync ' + (state.offline ? 'off' : q0.length ? 'wait' : 'on');
+    pill.innerHTML = `<i class="dot"></i>` + (state.offline ? 'غير متصل' : q0.length ? `${q0.length} بانتظار المزامنة` : 'متصل • تمت المزامنة');
+  }
   const el = $('#offbar'); if (!el) return;
   const q = getQueue(), failed = q.filter(s => s.error).length;
   if (!state.offline && !q.length) { el.classList.add('hidden'); return; }

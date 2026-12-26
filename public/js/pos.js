@@ -114,7 +114,7 @@ pages.pos = async function (el) {
         <select id="cust"><option value="">زبون نقدي</option>${customers.map(c => `<option value="${c.id}">${esc(c.name)}${c.debt > 0 ? ' (دين ' + money(c.debt) + ')' : ''}</option>`).join('')}</select></div>
       <div class="row"><div class="field"><label>خصم (${esc(cur())})</label><input id="disc" type="number" min="0" step="0.01" value="0"></div>
       <div class="field"><label>عملة الدفع</label><select id="paycur"><option value="">${esc(cur())}</option>${currencies.map(c => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.name)}</option>`).join('')}</select></div></div>
-      <div class="field"><label>طريقة الدفع</label><select id="paymethod">${Object.entries(PAY_METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div class="field paywrap"><label>طريقة الدفع</label><div class="paybtns" id="paybtns">${Object.entries(PAY_METHODS).map(([k, v], i) => `<button type="button" class="paybtn ${i ? '' : 'on'}" data-m="${k}"><span class="pi pi-${k}"></span>${v}</button>`).join('')}</div><select id="paymethod" class="hidden">${Object.entries(PAY_METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
       <div class="field"><label id="paidlbl">المدفوع (اتركه فارغاً للدفع الكامل)</label><input id="paid" type="number" min="0" step="0.01"></div>
       <div class="totals" id="tot"></div>
       <button class="btn ok" id="pay" style="width:100%;margin-top:10px;padding:12px">إتمام البيع</button>
@@ -130,7 +130,7 @@ pages.pos = async function (el) {
     if (grp && !groups.includes(grp)) grp = '';
     $('#chips').innerHTML = groups.length ? [''].concat(groups).map(g => `<button class="chip ${g === grp ? 'on' : ''}" data-g="${esc(g)}">${g ? esc(g) : 'الكل'}</button>`).join('') : '';
     const f = products.filter(p => (!grp || p.category === grp) && (!q || p.name.toLowerCase().includes(q) || (p.barcode || '').toLowerCase() === q || (p.category || '').toLowerCase().includes(q)));
-    $('#grid').innerHTML = f.length ? f.map(p => `<div class="pcard ${p.qty <= 0 && !allowNeg() ? 'out' : ''}" data-id="${p.id}"><b>${esc(p.name)}</b><span class="pr">${money(p.price)}</span>
+    $('#grid').innerHTML = f.length ? f.map(p => `<div class="pcard ${p.qty <= 0 && !allowNeg() ? 'out' : ''}" data-id="${p.id}"><div class="pimg">${esc((p.name || '?').trim().slice(0, 1))}</div><b>${esc(p.name)}</b><span class="pr">${money(p.price)}</span>
       <small>المتوفر: ${num(p.qty)} ${esc(p.base_unit)}${p.track_serial ? ' · سيريال' : ''}${p.units.length ? ' · ' + p.units.length + ' وحدات' : ''}</small></div>`).join('')
       : '<p style="color:#64748b">لا توجد نتائج</p>';
   };
@@ -166,7 +166,7 @@ pages.pos = async function (el) {
         <small> ${money(l.price)}</small>${l.track ? `<br><button type="button" class="btn sm sec" data-ser="${i}">سيريال (${l.serials.length})</button>` : ''}</div>
         <input type="number" min="0.001" step="any" value="${l.qty}" data-q="${i}" ${l.track ? 'readonly' : ''}><b style="min-width:70px;text-align:left">${money(l.price * l.qty)}</b>
         <button class="btn sm danger" data-r="${i}">×</button></div>`;
-    }).join('') : '<p style="color:#64748b;text-align:center">السلة فارغة</p>';
+    }).join('') : '<div class="emptycart">' + ICONS.cart + '<span>أضف أصنافاً من القائمة</span></div>';
     calc();
   };
   const addProduct = (p, unitName, qty = 1) => {
@@ -208,6 +208,8 @@ pages.pos = async function (el) {
   }
 
   $('#grid').onclick = e => { const c = e.target.closest('.pcard'); if (c) addProduct(byId.get(Number(c.dataset.id))); };
+  const setPM = v => { $('#paymethod').value = v; document.querySelectorAll('#paybtns .paybtn').forEach(b => b.classList.toggle('on', b.dataset.m === v)); };
+  $('#paybtns').onclick = e => { const b = e.target.closest('[data-m]'); if (b) setPM(b.dataset.m); };
   $('#quick').onclick = () => modal('منتج سريع (بدون تعريف مسبق)',
     '<div class="field"><label>الاسم</label><input name="name" required></div><div class="row"><div class="field"><label>السعر</label><input name="price" type="number" step="0.01" min="0" required></div><div class="field"><label>الكمية</label><input name="qty" type="number" step="any" min="0.001" value="1" required></div></div><div class="field"><label>التكلفة (اختياري، لحساب الربح)</label><input name="cost" type="number" step="0.01" min="0" value="0"></div>',
     d => { cart.push({ custom: true, pid: null, name: d.name.trim(), unit: '', factor: 1, price: Number(d.price), cost: Number(d.cost) || 0, qty: Number(d.qty), track: false, serials: [] }); drawCart(); }, 'إضافة للسلة');
@@ -280,7 +282,7 @@ pages.pos = async function (el) {
     let r;
     try { r = await api('/sales', 'POST', payload); }
     catch (e) { if (e.offline) return queueIt(); throw e; }
-    cart.length = 0; $('#paymethod').value = 'cash'; $('#paid').value = ''; $('#disc').value = '0';
+    cart.length = 0; setPM('cash'); $('#paid').value = ''; $('#disc').value = '0';
     toast('تم البيع بنجاح');
     showReceiptById(r.id);
     pages.pos(el); // refresh stock & balances
