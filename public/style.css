@@ -302,3 +302,4 @@ body.posmode .badge{filter:none}
 body.posmode details summary{color:#818cf8}
 .toolbar select,.toolbar input:not(.grow){width:auto;min-width:150px}
 .toolbar .grow{flex:1 1 240px;width:auto}
+.c-cash{background:linear-gradient(135deg,#5b21b6,#7c3aed)}

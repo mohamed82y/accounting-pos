@@ -60,8 +60,8 @@ module.exports = (app, auth) => {
     let base = round2(raw * rate);
     if (cur && c.debt - base <= 0.05 && c.debt - base >= -0.05) base = c.debt; // rounding of foreign amounts
     if (base > c.debt + 0.001) throw bad(`المبلغ أكبر من الدين (${c.debt})`);
-    db.prepare('INSERT INTO debt_payments(customer_id,amount,note,currency,rate,foreign_amount) VALUES(?,?,?,?,?,?)')
-      .run(req.params.id, base, String(req.body.note || ''), cur, rate, cur ? raw : 0);
+    db.prepare('INSERT INTO debt_payments(customer_id,amount,note,currency,rate,foreign_amount,branch_id) VALUES(?,?,?,?,?,?,?)')
+      .run(req.params.id, base, String(req.body.note || ''), cur, rate, cur ? raw : 0, req.branchId);
     res.json({ ok: true, paid: base, remaining: round2(c.debt - base) });
   }));
 

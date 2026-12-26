@@ -224,7 +224,7 @@ module.exports = (app, auth) => {
     if (!s) throw bad('المورد غير موجود');
     if (!(amount > 0)) throw bad('المبلغ غير صحيح');
     if (amount > s.balance + 0.001) throw bad(`المبلغ أكبر من المستحق (${s.balance})`);
-    db.prepare('INSERT INTO supplier_payments(supplier_id,amount,note) VALUES(?,?,?)').run(req.params.id, amount, String(req.body.note || ''));
+    db.prepare('INSERT INTO supplier_payments(supplier_id,amount,note,branch_id) VALUES(?,?,?,?)').run(req.params.id, amount, String(req.body.note || ''), req.branchId);
     res.json({ ok: true, remaining: round2(s.balance - amount) });
   }));
 };

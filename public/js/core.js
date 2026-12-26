@@ -123,6 +123,10 @@ const ICONS = {
   home: ic('<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>'),
   chev: ic('<path d="M6 9l6 6 6-6"/>'),
   trend: ic('<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'),
+  book: ic('<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3V4zM5 17a3 3 0 013-3h11M9 8h6"/>'),
+  down: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v10M8 13l4 4 4-4"/>'),
+  up: ic('<circle cx="12" cy="12" r="9"/><path d="M12 17V7M8 11l4-4 4 4"/>'),
+  tag: ic('<path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.500" cy="8.500" r="1.200"/>'),
   barcode: ic('<path d="M4 5v14M8 5v14M12 5v14M16 5v14M20 5v14"/>'),
 };
 
@@ -138,6 +142,12 @@ const ROUTES = [
   ['suppliers', 'الموردين', 'users', 'suppliers'],
   ['transfers', 'تحويل بين الفروع', 'swap', 'transfers'],
   ['serials', 'بحث السيريال', 'barcode', 'serials'],
+  ['cashbook', 'دفتر الصندوق', 'book', 'cash'],
+  ['rcpt', 'سند قبض', 'down', 'cash'],
+  ['vpay', 'سند صرف', 'up', 'cash'],
+  ['dcust', 'خصم عميل', 'tag', 'cash'],
+  ['dsupp', 'خصم مورد', 'tag', 'cash'],
+  ['cashops', 'العمليات المالية', 'swap', 'cash'],
   ['expenses', 'المصاريف', 'money', 'expenses'],
   ['reports', 'التقارير', 'chart', 'reports'],
   ['branches', 'الفروع', 'branch', '*'],
@@ -149,6 +159,7 @@ const NAV_GROUPS = [
   { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['invoices', 'customers', 'debts'] },
   { key: 'purchases', label: 'المشتريات', icon: 'cart', cls: 'c-buy', items: ['purchases', 'suppliers'] },
   { key: 'stock', label: 'الأصناف والمخزون', icon: 'box', cls: 'c-stock', items: ['products', 'serials', 'transfers'] },
+  { key: 'cash', label: 'الصندوق', icon: 'wallet', cls: 'c-cash', items: ['cashbook', 'rcpt', 'vpay', 'dcust', 'dsupp', 'cashops'] },
   { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports'], single: true },
   { key: 'admin', label: 'الإدارة', icon: 'gear', cls: 'c-admin', items: ['branches', 'settings', 'users', 'audit'] },
 ];

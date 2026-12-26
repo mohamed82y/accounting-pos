@@ -63,6 +63,17 @@ addColumn('sales', 'pay_currency', "TEXT DEFAULT ''");
 addColumn('sales', 'pay_rate', 'REAL DEFAULT 1');
 addColumn('sales', 'pay_foreign', 'REAL DEFAULT 0');
 addColumn('sales', 'pay_method', "TEXT NOT NULL DEFAULT 'cash'");
+addColumn('sales', 'cash_paid', 'REAL NOT NULL DEFAULT 0');
+addColumn('sales', 'pay_ref', "TEXT DEFAULT ''");
+for (const t of ['debt_payments', 'supplier_payments']) { addColumn(t, 'method', "TEXT NOT NULL DEFAULT 'cash'"); addColumn(t, 'branch_id', 'INTEGER NOT NULL DEFAULT 1'); }
+db.exec(`CREATE TABLE IF NOT EXISTS cash_ops(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, from_acct TEXT, to_acct TEXT, amount REAL NOT NULL,
+  reason TEXT DEFAULT '', ref TEXT DEFAULT '', user_id INTEGER, branch_id INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))`);
+if (!db.prepare("SELECT 1 FROM settings WHERE key='cash_paid_migrated'").get()) {
+  db.exec("UPDATE sales SET cash_paid=paid WHERE pay_method='cash'");
+  db.prepare("INSERT INTO settings(key,value) VALUES('cash_paid_migrated','1')").run();
+}
 addColumn('sales', 'offline', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('sale_items', 'unit', "TEXT DEFAULT ''");
 addColumn('sale_items', 'factor', 'REAL NOT NULL DEFAULT 1');
@@ -125,7 +136,7 @@ const getSettings = () => Object.fromEntries(db.prepare('SELECT key,value FROM s
 // ---------- permissions (4 levels) ----------
 const ROLES = {
   admin: { label: 'مدير', perms: ['*'] },
-  accountant: { label: 'محاسب', perms: ['dashboard', 'products.view', 'customers', 'debts', 'invoices', 'returns', 'purchases', 'suppliers', 'expenses', 'cheques', 'reports', 'serials'] },
+  accountant: { label: 'محاسب', perms: ['dashboard', 'products.view', 'customers', 'debts', 'invoices', 'returns', 'purchases', 'suppliers', 'expenses', 'cheques', 'reports', 'serials', 'cash'] },
   warehouse: { label: 'أمين مخزن', perms: ['dashboard', 'products.view', 'products.edit', 'purchases', 'suppliers', 'serials', 'transfers', 'labels'] },
   cashier: { label: 'كاشير', perms: ['dashboard', 'pos', 'products.view', 'customers', 'invoices', 'debts'] },
 };
