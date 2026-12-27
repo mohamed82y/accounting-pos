@@ -1,0 +1,20 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>شاشة العميل</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Tahoma,sans-serif;background:#0b0e17;color:#e5e7eb;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:14px;padding:16px 26px;background:#121727;border-bottom:1px solid #232b42}header img{width:56px;height:56px;border-radius:50%}header b{font-size:26px}
+main{flex:1;display:grid;grid-template-columns:1fr 360px;gap:20px;padding:20px 26px}.lines{background:#121727;border:1px solid #232b42;border-radius:16px;padding:8px 18px;overflow:auto;max-height:calc(100vh - 150px)}
+.l{display:grid;grid-template-columns:1fr 90px 120px;gap:10px;padding:13px 0;border-bottom:1px solid #1c2338;font-size:22px}.l span:last-child{text-align:left;font-weight:700}.l small{color:#94a3b8;display:block;font-size:15px}
+.tot{background:linear-gradient(135deg,#065f46,#10b981);border-radius:16px;padding:26px;align-self:start}.tot div{display:flex;justify-content:space-between;font-size:20px;margin-bottom:10px;opacity:.9}.tot .g{font-size:50px;font-weight:800;opacity:1;margin:18px 0 0}
+.idle,.done{position:fixed;inset:0;background:#0b0e17;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;font-size:38px;text-align:center}.idle img{width:220px;border-radius:50%}.show{display:flex}
+@media(max-width:800px){main{grid-template-columns:1fr}}</style></head><body>
+<header><img src="icon.png" alt=""><b id="st">حِسبة</b></header>
+<main><div class="lines" id="ls"></div><div class="tot"><div><span>المجموع</span><span id="sub">0.00</span></div><div id="rd"><span>الخصم</span><span id="disc">0.00</span></div><div id="rt"><span>الضريبة</span><span id="tax">0.00</span></div><div class="g"><span>الإجمالي</span><br><span id="tot">0.00</span></div></div></main>
+<div class="idle show" id="idle"><img src="icon.png" alt=""><div id="idlet">أهلاً وسهلاً بكم</div></div><div class="done" id="done"><div style="font-size:60px">✓</div><div>شكراً لزيارتكم</div><div id="dtot" style="font-size:30px;color:#34d399"></div></div>
+<script>
+const $=i=>document.getElementById(i),m=(v,c)=>(c||'')+' '+Number(v||0).toFixed(2);let t;
+try{new BroadcastChannel('hisba-display').onmessage=e=>{const d=e.data;if(d.store)$('st').textContent=d.store;$('idlet').textContent='أهلاً وسهلاً بكم في '+(d.store||'');
+ if(d.done){$('done').classList.add('show');$('dtot').textContent=m(d.total,d.cur);clearTimeout(t);t=setTimeout(()=>$('done').classList.remove('show'),6000);return}
+ if(d.lines.length){clearTimeout(t);$('done').classList.remove('show')}$('idle').classList.toggle('show',!d.lines.length);
+ $('ls').innerHTML=d.lines.map(l=>'<div class="l"><span>'+String(l.name).replace(/[<>&]/g,'')+'<small>'+m(l.price,d.cur)+'</small></span><span>× '+l.qty+'</span><span>'+m(l.price*l.qty,d.cur)+'</span></div>').join('');
+ $('sub').textContent=m(d.sub,d.cur);$('disc').textContent=m(d.disc,d.cur);$('tax').textContent=m(d.tax,d.cur);$('tot').textContent=m(d.total,d.cur);
+ $('rd').style.display=d.disc>0?'':'none';$('rt').style.display=d.tax>0?'':'none';}}catch(e){}
+</script></body></html>

@@ -13,8 +13,8 @@ pages.products = async function (el) {
   const canEdit = hasPerm('products.edit'), canSer = hasPerm('serials'), canLabel = hasPerm('labels') || canEdit;
   el.innerHTML = `<div class="toolbar no-print"><input class="grow" id="q" placeholder="بحث بالاسم أو الباركود أو الفئة أو رمز الميزان">
     <select id="gf"><option value="">كل المجموعات</option></select>
-    ${canEdit ? '<button class="btn sec" id="grps">المجموعات</button>' : ''}${canLabel ? '<button class="btn sec" id="labels">طباعة ملصقات باركود</button>' : ''}${canEdit ? '<button class="btn" id="add">+ منتج جديد</button>' : ''}</div>
-    <div class="panel"><div class="tablewrap"><table><thead><tr>${canLabel ? '<th style="width:30px"></th>' : ''}<th>#</th><th>المنتج</th><th>المجموعة</th><th>الباركود</th><th>الميزان</th><th>التكلفة</th><th>السعر</th><th>الكمية</th><th>الصلاحية</th><th class="no-print"></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+    ${canEdit ? '<button class="btn sec" id="grps">المجموعات</button>' : ''}${canLabel ? '<button class="btn sec" id="labels">طباعة ملصقات باركود</button>' : ''}${canEdit ? '<button class="btn sec" id="imp">استيراد من Excel / CSV</button>' : ''}${canEdit ? '<button class="btn" id="add">+ منتج جديد</button>' : ''}</div>
+    <div class="panel"><div class="tablewrap"><table><thead><tr>${canLabel ? '<th style="width:30px"></th>' : ''}<th>#</th><th>المنتج</th><th>المجموعة</th><th>الباركود</th><th>الميزان</th><th>التكلفة</th><th>السعر</th><th>جملة</th><th>A</th><th>B</th><th>الكمية</th><th>الصلاحية</th><th class="no-print"></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
   const form = p => `
     <div class="field"><label>اسم المنتج</label><input name="name" value="${esc(p.name)}" required></div>
     <div class="row"><div class="field"><label>المجموعة</label><input name="category" list="grplist" value="${esc(p.category)}" placeholder="اختر أو اكتب مجموعة جديدة"><datalist id="grplist">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
@@ -55,14 +55,63 @@ pages.products = async function (el) {
   };
   const draw = () => {
     $('#tb').innerHTML = list.length ? list.map(p => `<tr>${canLabel ? `<td><input type="checkbox" data-sel="${p.id}"></td>` : ''}<td>${p.id}</td><td>${esc(p.name)}${p.track_serial ? ' <span class="badge amber">سيريال</span>' : ''}${p.units.length ? ` <span class="badge green">${p.units.length} وحدات</span>` : ''}</td><td>${esc(p.category)}</td><td>${esc(p.barcode)}</td><td>${esc(p.plu)}</td>
-      <td>${money(p.cost)}</td><td>${money(p.price)}</td>
+      <td>${money(p.cost)}</td><td>${money(p.price)}</td><td>${p.price_wholesale > 0 ? money(p.price_wholesale) : '—'}</td><td>${p.price_a > 0 ? money(p.price_a) : '—'}</td><td>${p.price_b > 0 ? money(p.price_b) : '—'}</td>
       <td><span class="badge ${p.qty <= p.min_qty ? 'red' : 'green'}">${num(p.qty)}</span> <small>${esc(p.base_unit)}</small></td><td>${esc(p.expiry_date || '-')}</td>
       <td class="no-print" style="white-space:nowrap">${p.track_serial && canSer ? `<button class="btn sm sec" data-ser="${p.id}">السيريال</button> ` : ''}${canEdit ? `<button class="btn sm sec" data-e="${p.id}">تعديل</button>` : ''}
       ${isAdmin() ? ` <button class="btn sm danger" data-d="${p.id}">حذف</button>` : ''}</td></tr>`).join('')
-      : `<tr><td class="empty" colspan="11">لا توجد منتجات</td></tr>`;
+      : `<tr><td class="empty" colspan="14">لا توجد منتجات</td></tr>`;
   };
   const load = guard(async () => { list = await api('/products?q=' + encodeURIComponent($('#q').value)); const g = $('#gf').value; if (g) list = list.filter(p => p.category === g); draw(); });
   $('#gf').onchange = load;
+
+  // ---- import products from CSV (Excel: File > Save As > CSV UTF-8) ----
+  const IMP_COLS = [['name', 'الاسم', 'name'], ['barcode', 'الباركود', 'barcode'], ['category', 'المجموعة', 'category'], ['base_unit', 'الوحدة', 'unit'], ['cost', 'التكلفة', 'cost'], ['price', 'سعر البيع', 'price'],
+    ['price_wholesale', 'سعر الجملة', 'wholesale'], ['price_a', 'السعر A', 'price_a'], ['price_b', 'السعر B', 'price_b'], ['qty', 'الكمية', 'qty'], ['min_qty', 'الحد الأدنى', 'min_qty']];
+  const parseCsv = txt => {
+    txt = txt.replace(/^\ufeff/, ''); const first = txt.split(/\r?\n/)[0] || ''; const sep = (first.match(/\t/g) || []).length ? '\t' : (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
+    const rows = []; let row = [], cur = '', q = false;
+    for (let i = 0; i < txt.length; i++) {
+      const c = txt[i];
+      if (q) { if (c === '"') { if (txt[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true; else if (c === sep) { row.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some(x => x.trim() !== '')) rows.push(row); row = []; }
+      else cur += c;
+    }
+    row.push(cur); if (row.some(x => x.trim() !== '')) rows.push(row);
+    return rows;
+  };
+  if (canEdit) $('#imp').onclick = () => {
+    const bg = modal('استيراد الأصناف', `<p style="font-size:13px;color:#64748b">اختر ملف CSV (من Excel: ملف ← حفظ باسم ← CSV UTF-8). السطر الأول عناوين الأعمدة. الصنف الموجود (بنفس الباركود أو الاسم) يُحدَّث سعره ولا تتغير كميته، والجديد يُضاف بكميته.</p>
+      <button type="button" class="btn sec sm" id="tpl">تنزيل نموذج جاهز</button>
+      <div class="field" style="margin-top:10px"><input type="file" id="impf" accept=".csv,.txt,.tsv"></div><div id="impinfo" style="font-size:13px"></div>`, null, 'إغلاق');
+    let rows = [];
+    $('#tpl', bg).onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + IMP_COLS.map(c => c[1]).join(',') + '\nمثال: سكر 1كغ,6290001,مواد غذائية,كيلو,3.5,5,4.5,4.8,4.9,100,10\n'], { type: 'text/csv;charset=utf-8' })); a.download = 'products-template.csv'; a.click(); };
+    $('#impf', bg).onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      const t = parseCsv(await f.text()); const head = t[0].map(h => h.trim().toLowerCase());
+      const idx = {}; for (const [k, ar, en] of IMP_COLS) idx[k] = head.findIndex(h => h === ar || h === en || h === k);
+      if (idx.name < 0) return $('#impinfo', bg).innerHTML = '<span style="color:#dc2626">لم أجد عمود «الاسم» في السطر الأول.</span>';
+      rows = t.slice(1).map(r => { const o = {}; for (const [k] of IMP_COLS) if (idx[k] >= 0) o[k] = (r[idx[k]] || '').trim(); return o; }).filter(o => o.name && !o.name.startsWith('مثال:'));
+      $('#impinfo', bg).innerHTML = `<b>${rows.length}</b> صنف جاهز للاستيراد. الأعمدة المعروفة: ${IMP_COLS.filter(c => idx[c[0]] >= 0).map(c => c[1]).join('، ')}.<br><button type="button" class="btn ok" id="impgo" style="margin-top:8px" ${rows.length ? '' : 'disabled'}>ابدأ الاستيراد</button>`;
+      $('#impgo', bg).onclick = guard(async () => {
+        const all = await api('/products'); const byBc = new Map(all.filter(p => p.barcode).map(p => [p.barcode, p])), byNm = new Map(all.map(p => [p.name, p]));
+        let added = 0, updated = 0; const errs = [];
+        for (const [i, o] of rows.entries()) {
+          $('#impinfo', bg).textContent = `جاري الاستيراد ${i + 1} / ${rows.length}...`;
+          try {
+            const ex = (o.barcode && byBc.get(o.barcode)) || byNm.get(o.name);
+            const num = k => o[k] === undefined || o[k] === '' ? undefined : Number(String(o[k]).replace(/,/g, '.'));
+            const body = { name: o.name, category: o.category ?? (ex ? ex.category : ''), barcode: o.barcode ?? (ex ? ex.barcode : ''), base_unit: o.base_unit || (ex ? ex.base_unit : 'قطعة'),
+              cost: num('cost') ?? (ex ? ex.cost : 0), price: num('price') ?? (ex ? ex.price : 0), price_wholesale: num('price_wholesale') ?? (ex ? ex.price_wholesale : 0), price_a: num('price_a') ?? (ex ? ex.price_a : 0), price_b: num('price_b') ?? (ex ? ex.price_b : 0), min_qty: num('min_qty') ?? (ex ? ex.min_qty : 5) };
+            if (ex) { await api('/products/' + ex.id, 'PUT', { ...body, plu: ex.plu, expiry_date: ex.expiry_date, track_serial: ex.track_serial, units: ex.units }); updated++; }
+            else { if (num('qty') !== undefined) body.qty = num('qty'); const r = await api('/products', 'POST', body); added++; const np = { id: r.id, ...body, plu: '', expiry_date: null, track_serial: 0, units: [] }; if (np.barcode) byBc.set(np.barcode, np); byNm.set(np.name, np); }
+          } catch (er) { errs.push(`${i + 2}: ${o.name} — ${er.message}`); }
+        }
+        $('#impinfo', bg).innerHTML = `تم: <b>${added}</b> جديد، <b>${updated}</b> محدَّث${errs.length ? `، <span style="color:#dc2626">${errs.length} أخطاء</span><pre style="white-space:pre-wrap;font-size:12px;max-height:160px;overflow:auto">${esc(errs.join('\n'))}</pre>` : ''}`;
+        load();
+      });
+    };
+  };
   if (canEdit) $('#grps').onclick = () => {
     const bg = modal('المجموعات', '<div id="glist"></div><div class="field" style="margin-top:10px"><label>مجموعة جديدة</label><div style="display:flex;gap:6px"><input id="gname" placeholder="مثال: مشروبات"><button type="button" class="btn" id="gadd">إضافة</button></div></div>', null, null);
     const paint = () => { $('#glist', bg).innerHTML = groups.length ? groups.map(g => `<div class="urow" style="grid-template-columns:1fr auto"><b>${esc(g)}</b><button type="button" class="btn sm danger" data-gd="${esc(g)}">حذف</button></div>`).join('') : '<p style="color:#64748b">لا توجد مجموعات</p>'; };

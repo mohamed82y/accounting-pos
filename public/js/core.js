@@ -221,7 +221,7 @@ async function render() {
   const headInfo = `<span class="pill role">${ICONS.shield}${esc(roleName)}</span><span class="pill sync" id="syncpill"></span><span class="pill date">${today}</span>`;
   const posBar = `<div class="posbar no-print"><div class="pbrand"><span class="logo"><img src="icon.png" alt=""></span><b>${esc(state.settings.store_name)}</b></div>
       <div class="pclock" id="pclock"></div>
-      <div class="pbtns"><span class="pill sync" id="syncpill"></span><a class="pbtn" href="#/invoices">${ICONS.receipt}<span>الفواتير</span></a><a class="pbtn" href="#/dashboard">${ICONS.home}<span>الرئيسية</span></a><a class="pbtn out" id="logout2">${ICONS.out}<span>خروج</span></a></div></div>`;
+      <div class="pbtns"><span class="pill sync" id="syncpill"></span><a class="pbtn" id="custdisp">${ICONS.cart}<span>شاشة العميل</span></a><a class="pbtn" href="#/invoices">${ICONS.receipt}<span>الفواتير</span></a><a class="pbtn" href="#/dashboard">${ICONS.home}<span>الرئيسية</span></a><a class="pbtn out" id="logout2">${ICONS.out}<span>خروج</span></a></div></div>`;
   root.innerHTML = `
     <div class="topbar no-print"><button id="menu">☰</button><b>${esc(state.settings.store_name)}</b></div>
     ${isPos ? posBar : ''}
@@ -241,6 +241,7 @@ async function render() {
   if (isPos) {
     const tick = () => { const e = $('#pclock'); if (e) e.textContent = new Date().toLocaleTimeString('en-GB'); };
     tick(); window._posClock = setInterval(tick, 1000);
+    if ($('#custdisp')) $('#custdisp').onclick = () => window.open('display.html', 'hisba-display', 'width=1000,height=640');
     $('#logout2').onclick = async () => { try { await api('/logout', 'POST'); } catch { } logoutLocal(); };
   }
   root.querySelectorAll('.grphead[type=button]').forEach(b => b.onclick = () => {
@@ -258,7 +259,7 @@ async function render() {
 window.addEventListener('hashchange', render);
 
 function renderLogin(root) {
-  root.innerHTML = `<div class="login"><form id="lf"><h1>حِسبة</h1><p style="text-align:center;color:#64748b;margin:-8px 0 16px">تسجيل الدخول</p>
+  root.innerHTML = `<div class="login"><form id="lf"><img src="icon.png" alt="" style="display:block;width:96px;height:96px;margin:0 auto 6px"><h1>حِسبة</h1><p style="text-align:center;color:#64748b;margin:-8px 0 16px">تسجيل الدخول</p>
     <div class="field"><label>اسم المستخدم</label><input name="username" autocomplete="username" required autofocus></div>
     <div class="field"><label>كلمة المرور</label><input name="password" type="password" autocomplete="current-password" required></div>
     <button class="btn" style="width:100%">دخول</button></form></div>`;

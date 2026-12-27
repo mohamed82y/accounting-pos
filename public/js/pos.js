@@ -162,6 +162,8 @@ pages.pos = async function (el) {
       <small>المتوفر: ${num(p.qty)} ${esc(p.base_unit)}${p.track_serial ? ' · سيريال' : ''}${p.units.length ? ' · ' + p.units.length + ' وحدات' : ''}</small></div>`).join('')
       : '<p style="color:#64748b">لا توجد نتائج</p>';
   };
+  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('hisba-display') : null;
+  const pushDisplay = d => { try { bc && bc.postMessage({ store: state.settings.store_name, cur: state.settings.currency, ...d }); } catch { } };
   const calc = () => {
     const sub = cart.reduce((a, l) => a + l.price * l.qty, 0);
     const dv = Math.max(Number($('#disc').value) || 0, 0), disc = Math.round(Math.min($('#disctype').value === 'pct' ? sub * Math.min(dv, 100) / 100 : dv, sub) * 100) / 100;
@@ -187,6 +189,7 @@ pages.pos = async function (el) {
       ${currencies.length && total > 0 ? `<div class="conv">${currencies.map(c => `${(total / c.rate).toFixed(2)} ${esc(c.symbol || c.code)}`).join(' &nbsp;|&nbsp; ')}</div>` : ''}
       ${debt > 0.001 ? `<div style="color:#dc2626"><span>دين</span><b>${money(debt)}</b></div>` : ''}${change > 0.001 ? `<div style="color:#16a34a;font-size:17px"><span>الباقي للعميل</span><b>${money(change)}</b></div>` : ''}`;
     $('#cartn').textContent = cart.length;
+    pushDisplay({ lines: cart.map(l => ({ name: l.name, qty: l.qty, price: l.price })), sub, disc, tax, total });
     return { sub, disc, tax, total, paid, debt, code, payForeign };
   };
   const drawCart = () => {
@@ -349,7 +352,7 @@ pages.pos = async function (el) {
     let r;
     try { r = await api('/sales', 'POST', payload); }
     catch (e) { if (e.offline) return queueIt(); throw e; }
-    cart.length = 0; setPM('cash'); $('#mixcash').value = $('#mixcard').value = $('#payref').value = ''; $('#paid').value = ''; $('#disc').value = '0'; $('#disctype').value = 'amt';
+    pushDisplay({ done: true, total: calc().total, lines: [], sub: 0, disc: 0, tax: 0 }); cart.length = 0; setPM('cash'); $('#mixcash').value = $('#mixcard').value = $('#payref').value = ''; $('#paid').value = ''; $('#disc').value = '0'; $('#disctype').value = 'amt';
     bumpShift(t.total); toast('تم البيع بنجاح');
     if (!np) showReceiptById(r.id);
     pages.pos(el); // refresh stock & balances
