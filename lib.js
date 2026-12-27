@@ -57,6 +57,7 @@ addColumn('users', 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('products', 'plu', "TEXT DEFAULT ''");
 addColumn('products', 'track_serial', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('products', 'base_unit', "TEXT NOT NULL DEFAULT 'قطعة'");
+addColumn('sales', 'tax', 'REAL NOT NULL DEFAULT 0'); addColumn('customers', 'credit_limit', 'REAL NOT NULL DEFAULT 0');
 for (const c of ['price_wholesale', 'price_a', 'price_b']) addColumn('products', c, 'REAL NOT NULL DEFAULT 0');
 for (const t of ['sales', 'purchases', 'expenses', 'returns']) addColumn(t, 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('sales', 'client_uid', 'TEXT');
@@ -119,7 +120,7 @@ if (!db.prepare('SELECT 1 FROM users LIMIT 1').get())
   const ins = db.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)');
   for (const [k, v] of Object.entries({
     store_name: 'شباك ERP', currency: '₪', low_stock_default: '5', expiry_days: '30', receipt_footer: 'شكراً لزيارتكم',
-    store_address: '', store_phone: '', receipt_paper: '80', phone_country_code: '970', scale_prefix: '20', scale_mode: 'weight', barcode_seq: '0', allow_negative_stock: '0',
+    store_address: '', store_phone: '', receipt_paper: '80', phone_country_code: '970', scale_prefix: '20', scale_mode: 'weight', barcode_seq: '0', allow_negative_stock: '0', tax_enabled: '0', tax_rate: '16', enforce_credit: '0',
   })) ins.run(k, v);
 }
 // one-time move of the old single-warehouse quantities into branch #1
@@ -158,7 +159,7 @@ const serialLog = (serialId, event, refId, branchId, note = '') =>
 // ---------- customer / supplier balances ----------
 function customerDebts(id) {
   const rows = db.prepare(
-    `SELECT c.id,c.name,c.phone,c.address,
+    `SELECT c.id,c.name,c.phone,c.address,c.credit_limit,
        COALESCE((SELECT SUM(total-paid) FROM sales WHERE customer_id=c.id),0) AS owed,
        COALESCE((SELECT SUM(amount) FROM debt_payments WHERE customer_id=c.id),0)
        + COALESCE((SELECT SUM(r.debt_reduction) FROM returns r JOIN sales s ON s.id=r.sale_id WHERE s.customer_id=c.id),0) AS repaid

@@ -120,17 +120,18 @@ async function statement(id) {
 }
 pages.customers = async function (el) {
   el.innerHTML = `<div class="toolbar"><input class="grow" id="q" placeholder="بحث بالاسم أو الهاتف"><button class="btn" id="add">+ عميل جديد</button></div>
-    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>الاسم</th><th>الهاتف</th><th>العنوان</th><th>الدين</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>الاسم</th><th>الهاتف</th><th>العنوان</th><th>الدين</th><th>حد الائتمان</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
   const form = c => `<div class="field"><label>الاسم</label><input name="name" value="${esc(c.name)}" required></div>
     <div class="field"><label>الهاتف</label><input name="phone" value="${esc(c.phone)}"></div>
-    <div class="field"><label>العنوان</label><input name="address" value="${esc(c.address)}"></div>`;
+    <div class="field"><label>العنوان</label><input name="address" value="${esc(c.address)}"></div>
+    <div class="field"><label>حد الائتمان (0 = بلا حد)</label><input name="credit_limit" type="number" min="0" step="0.01" value="${c.credit_limit || 0}"></div>`;
   let list = [];
   const draw = () => {
     $('#tb').innerHTML = list.length ? list.map(c => `<tr><td>${c.id}</td><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.address)}</td>
-      <td>${c.debt > 0.001 ? `<span class="badge red">${money(c.debt)}</span>` : '<span class="badge green">لا يوجد</span>'}</td>
+      <td>${c.debt > 0.001 ? `<span class="badge red">${money(c.debt)}</span>` : '<span class="badge green">لا يوجد</span>'}</td><td>${c.credit_limit > 0 ? money(c.credit_limit) : '—'}</td>
       <td style="white-space:nowrap"><button class="btn sm sec" data-s="${c.id}">كشف حساب</button> <button class="btn sm sec" data-e="${c.id}">تعديل</button>
       ${isAdmin() ? ` <button class="btn sm danger" data-d="${c.id}">حذف</button>` : ''}</td></tr>`).join('')
-      : '<tr><td class="empty" colspan="6">لا يوجد عملاء</td></tr>';
+      : '<tr><td class="empty" colspan="7">لا يوجد عملاء</td></tr>';
   };
   const load = guard(async () => { list = await api('/customers?q=' + encodeURIComponent($('#q').value)); draw(); });
   let t; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(load, 250); };

@@ -3,7 +3,7 @@
 const { db, wrap, need, round2, customerDebts, supplierBalances } = require('../lib');
 const isDate = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) && !isNaN(Date.parse(s));
 const A = { cash: 'الصندوق', bank: 'البنك / المحفظة', ar: 'العملاء (ذمم مدينة)', ap: 'الموردون (ذمم دائنة)', inv: 'المخزون', sales: 'المبيعات', cogs: 'تكلفة البضاعة المباعة',
-  exp: 'المصروفات', disc_all: 'خصم مسموح به', disc_earn: 'خصم مكتسب', sret: 'مردودات المبيعات', adj: 'تسويات المخزون', cap: 'رأس المال / إيداعات', draw: 'مسحوبات' };
+  exp: 'المصروفات', disc_all: 'خصم مسموح به', disc_earn: 'خصم مكتسب', sret: 'مردودات المبيعات', tax: 'ضريبة مبيعات مستحقة', adj: 'تسويات المخزون', cap: 'رأس المال / إيداعات', draw: 'مسحوبات' };
 
 function journal(branch) {
   const E = [];
@@ -14,7 +14,7 @@ function journal(branch) {
   const cogsOf = db.prepare('SELECT COALESCE(SUM(cost*qty),0) v FROM sale_items WHERE sale_id=?');
   for (const s of db.prepare("SELECT s.*,COALESCE(c.name,'زبون نقدي') party FROM sales s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.branch_id=?").all(branch)) {
     const cg = round2(cogsOf.get(s.id).v);
-    add(s.created_at, 'فاتورة بيع', '#' + s.id, s.party, [['cash', s.cash_paid, 0], ['bank', s.paid - s.cash_paid, 0], ['ar', s.total - s.paid, 0], ['disc_all', s.discount, 0], ['sales', 0, s.subtotal]]);
+    add(s.created_at, 'فاتورة بيع', '#' + s.id, s.party, [['cash', s.cash_paid, 0], ['bank', s.paid - s.cash_paid, 0], ['ar', s.total - s.paid, 0], ['disc_all', s.discount, 0], ['sales', 0, s.subtotal], ['tax', 0, s.tax]]);
     add(s.created_at, 'تكلفة بيع', '#' + s.id, s.party, [['cogs', cg, 0], ['inv', 0, cg]]);
   }
   for (const r of db.prepare("SELECT r.*,COALESCE(c.name,'زبون نقدي') party FROM returns r JOIN sales s ON s.id=r.sale_id LEFT JOIN customers c ON c.id=s.customer_id WHERE r.branch_id=?").all(branch)) {

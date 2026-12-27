@@ -18,7 +18,10 @@ pages.settings = async function (el) {
     <div class="row"><div class="field"><label>بادئة باركود الميزان</label><input name="scale_prefix" value="${esc(s.scale_prefix)}" maxlength="3"></div>
     <div class="field"><label>الرقم المضمّن في الباركود</label><select name="scale_mode"><option value="weight" ${s.scale_mode !== 'price' ? 'selected' : ''}>الوزن (غرام)</option><option value="price" ${s.scale_mode === 'price' ? 'selected' : ''}>السعر</option></select></div></div>
     </div></div><div class="panel"><h3>${ICONS.box} المخزون</h3><div class="body">
-    <label class="sw"><span><b>السماح بالمخزون السالب</b><small>تفعيل = السماح بالبيع عند نفاد الكمية أو لمنتج بلا كمية (الافتراضي: ممنوع)</small></span><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1" ${s.allow_negative_stock === '1' ? 'checked' : ''}><i></i></label>
+    <label class="sw"><span><b>تطبيق حد الائتمان</b><small>تفعيل = منع البيع الآجل للعميل إذا تجاوز دينه حد الائتمان المحدد في بطاقته</small></span><input type="hidden" name="enforce_credit" value="0"><input type="checkbox" name="enforce_credit" value="1" ${s.enforce_credit === '1' ? 'checked' : ''}><i></i></label>
+      <label class="sw"><span><b>تفعيل الضريبة على الفواتير</b><small>تُضاف النسبة على صافي الفاتورة بعد الخصم وتظهر على الإيصال</small></span><input type="hidden" name="tax_enabled" value="0"><input type="checkbox" name="tax_enabled" value="1" ${s.tax_enabled === '1' ? 'checked' : ''}><i></i></label>
+      <div class="field"><label>نسبة الضريبة %</label><input name="tax_rate" type="number" min="0" max="100" step="0.01" value="${esc(s.tax_rate || '16')}"></div>
+      <label class="sw"><span><b>السماح بالمخزون السالب</b><small>تفعيل = السماح بالبيع عند نفاد الكمية أو لمنتج بلا كمية (الافتراضي: ممنوع)</small></span><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1" ${s.allow_negative_stock === '1' ? 'checked' : ''}><i></i></label>
     <button class="btn">حفظ الإعدادات</button></div></div></form>
     <div class="panel"><h3>إعدادات شاشة الكاش (POS)</h3><div class="body">
       <div class="field"><label>وضع البحث الافتراضي</label><select id="posmode"><option value="barcode">باركود</option><option value="name">بحث بالاسم</option></select></div>

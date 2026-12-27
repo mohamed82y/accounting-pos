@@ -170,13 +170,13 @@ module.exports = (app, auth) => {
   app.post('/api/customers', auth, need('customers'), wrap((req, res) => {
     const { name, phone = '', address = '' } = req.body || {};
     if (!String(name || '').trim()) throw bad('اسم العميل مطلوب');
-    const r = db.prepare('INSERT INTO customers(name,phone,address) VALUES(?,?,?)').run(name.trim(), phone, address);
+    const r = db.prepare('INSERT INTO customers(name,phone,address,credit_limit) VALUES(?,?,?,?)').run(name.trim(), phone, address, Math.max(Number(req.body.credit_limit) || 0, 0));
     res.json({ id: Number(r.lastInsertRowid) });
   }));
   app.put('/api/customers/:id', auth, need('customers'), wrap((req, res) => {
     const { name, phone = '', address = '' } = req.body || {};
     if (!String(name || '').trim()) throw bad('اسم العميل مطلوب');
-    db.prepare('UPDATE customers SET name=?,phone=?,address=? WHERE id=?').run(name.trim(), phone, address, req.params.id);
+    db.prepare('UPDATE customers SET name=?,phone=?,address=?,credit_limit=? WHERE id=?').run(name.trim(), phone, address, Math.max(Number(req.body.credit_limit) || 0, 0), req.params.id);
     res.json({ ok: true });
   }));
   app.delete('/api/customers/:id', auth, adminOnly, wrap((req, res) => {

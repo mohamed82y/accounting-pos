@@ -62,6 +62,7 @@ function receiptHtml(s) {
     <table class="rc-tot">
       <tr><td>الإجمالي</td><td>${Number(s.subtotal).toFixed(2)}</td></tr>
       <tr><td>خصم</td><td>${Number(s.discount).toFixed(2)}</td></tr>
+      ${Number(s.tax) > 0 ? `<tr><td>ضريبة</td><td>${Number(s.tax).toFixed(2)}</td></tr>` : ''}
       <tr class="grand"><td>صافي الفاتورة</td><td>${Number(s.total).toFixed(2)}</td></tr>
       <tr><td>المبلغ المدفوع</td><td>${Number(s.paid).toFixed(2)}</td></tr>
       ${s.pay_method && s.pay_method !== 'cash' ? `<tr><td>طريقة الدفع</td><td>${esc(PAY_METHODS[s.pay_method] || s.pay_method)}</td></tr>` : ''}
@@ -164,7 +165,8 @@ pages.pos = async function (el) {
   const calc = () => {
     const sub = cart.reduce((a, l) => a + l.price * l.qty, 0);
     const dv = Math.max(Number($('#disc').value) || 0, 0), disc = Math.round(Math.min($('#disctype').value === 'pct' ? sub * Math.min(dv, 100) / 100 : dv, sub) * 100) / 100;
-    const total = Math.round((sub - disc) * 100) / 100;
+    const tax = state.settings.tax_enabled === '1' ? Math.round((sub - disc) * Number(state.settings.tax_rate || 0)) / 100 : 0;
+    const total = Math.round((sub - disc + Math.round(tax * 100) / 100) * 100) / 100;
     const code = $('#paycur').value, rate = code ? currencies.find(c => c.code === code).rate : 1;
     const raw = $('#paid').value;
     let paid, payForeign = null, change = 0;
@@ -180,11 +182,12 @@ pages.pos = async function (el) {
     paid = Math.round(paid * 100) / 100;
     const debt = Math.round((total - paid) * 100) / 100;
     $('#tot').innerHTML = `<div><span>المجموع</span><b>${money(sub)}</b></div><div><span>الخصم</span><b>${money(disc)}</b></div>
+      ${tax > 0 ? `<div><span>ضريبة (${num(state.settings.tax_rate)}%)</span><b>${money(Math.round(tax * 100) / 100)}</b></div>` : ''}
       <div class="grand"><span>الإجمالي</span><b>${money(total)}</b></div>
       ${currencies.length && total > 0 ? `<div class="conv">${currencies.map(c => `${(total / c.rate).toFixed(2)} ${esc(c.symbol || c.code)}`).join(' &nbsp;|&nbsp; ')}</div>` : ''}
       ${debt > 0.001 ? `<div style="color:#dc2626"><span>دين</span><b>${money(debt)}</b></div>` : ''}${change > 0.001 ? `<div style="color:#16a34a;font-size:17px"><span>الباقي للعميل</span><b>${money(change)}</b></div>` : ''}`;
     $('#cartn').textContent = cart.length;
-    return { sub, disc, total, paid, debt, code, payForeign };
+    return { sub, disc, tax, total, paid, debt, code, payForeign };
   };
   const drawCart = () => {
     $('#cart').innerHTML = cart.length ? cart.map((l, i) => {
@@ -331,7 +334,7 @@ pages.pos = async function (el) {
     const custName = custId ? customers.find(c => c.id === Number(custId))?.name : 'زبون نقدي';
     const custPhone = custId ? customers.find(c => c.id === Number(custId))?.phone : '';
     const preview = {
-      id: null, created_at: nowLocal(), cashier: state.user.name, customer: custName, customer_phone: custPhone, subtotal: t.sub, discount: t.disc, total: t.total, paid: t.paid,
+      id: null, created_at: nowLocal(), cashier: state.user.name, customer: custName, customer_phone: custPhone, subtotal: t.sub, discount: t.disc, tax: Math.round(t.tax * 100) / 100, total: t.total, paid: t.paid,
       pay_method: $('#paymethod').value, pay_ref: $('#payref').value.trim(), pay_currency: t.code, pay_foreign: t.payForeign || 0, items: cart.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, price: l.price })),
     };
     const queueIt = () => {

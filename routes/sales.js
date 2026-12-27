@@ -1,6 +1,6 @@
 'use strict';
 const L = require('../lib');
-const { db, wrap, bad, tx, need, round2, r3, getStock, addStock, serialLog, currencyRate, branchScope, getSettings } = L;
+const { db, wrap, bad, tx, need, round2, r3, getStock, addStock, serialLog, currencyRate, branchScope, getSettings, customerDebts } = L;
 
 const PAY_METHODS = ['cash', 'bank_app', 'wallet', 'paypal', 'card', 'mixed'];
 function resolveUnit(p, name) {
@@ -69,7 +69,8 @@ module.exports = (app, auth) => {
       }
       subtotal = round2(subtotal);
       const disc = round2(Math.min(Math.max(Number(b.discount) || 0, 0), subtotal));
-      const total = round2(subtotal - disc);
+      const st = getSettings(), tax = st.tax_enabled === '1' ? round2((subtotal - disc) * Number(st.tax_rate || 0) / 100) : 0;
+      const total = round2(subtotal - disc + tax);
       let paidAmt, payCur = '', payRate = 1, payForeign = 0;
       if (b.pay_currency) {
         payCur = String(b.pay_currency); payRate = currencyRate(payCur); payForeign = Number(b.pay_amount);
@@ -82,6 +83,10 @@ module.exports = (app, auth) => {
       const customerId = b.customer_id ? Number(b.customer_id) : null;
       if (customerId && !db.prepare('SELECT 1 FROM customers WHERE id=?').get(customerId)) throw bad('عميل غير موجود');
       if (paidAmt < total - 0.001 && !customerId) throw bad('البيع بالدين يتطلب اختيار عميل');
+      if (st.enforce_credit === '1' && customerId && paidAmt < total - 0.001) {
+        const [c] = customerDebts(customerId);
+        if (c && c.credit_limit > 0 && c.debt + (total - paidAmt) > c.credit_limit + 0.001) throw bad(`تجاوز حد الائتمان للعميل (الحد ${c.credit_limit}، الدين الحالي ${c.debt})`);
+      }
       let created = null;
       if (offline && typeof b.created_at === 'string' && /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?/.test(b.created_at))
         created = b.created_at.replace('T', ' ').slice(0, 19);
@@ -92,7 +97,7 @@ module.exports = (app, auth) => {
       const sid = Number(r.lastInsertRowid);
       { const pm = PAY_METHODS.includes(b.pay_method) ? b.pay_method : 'cash';
         const cp = pm === 'cash' ? paidAmt : pm === 'mixed' ? round2(Math.min(Math.max(Number(b.cash_part) || 0, 0), paidAmt)) : 0;
-        db.prepare('UPDATE sales SET cash_paid=?, pay_ref=? WHERE id=?').run(cp, String(b.pay_ref || '').slice(0, 80), sid); }
+        db.prepare('UPDATE sales SET cash_paid=?, pay_ref=?, tax=? WHERE id=?').run(cp, String(b.pay_ref || '').slice(0, 80), tax, sid); }
       for (const l of lines) {
         const ir = db.prepare('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost,unit,factor) VALUES(?,?,?,?,?,?,?,?)')
           .run(sid, l.p.id, l.p.name, l.qty, l.price, l.p.cost * l.factor, l.uname, l.factor);
@@ -103,7 +108,7 @@ module.exports = (app, auth) => {
           serialLog(sidn, 'sold', sid, branch);
         }
       }
-      return { id: sid, subtotal, discount: disc, total, paid: paidAmt, debt: round2(total - paidAmt) };
+      return { id: sid, subtotal, discount: disc, tax, total, paid: paidAmt, debt: round2(total - paidAmt) };
     });
     res.json(out);
   }));
