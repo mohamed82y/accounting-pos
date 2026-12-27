@@ -321,3 +321,13 @@ body.posmode[data-bg=light] .chip{background:#fff;color:#334155;border-color:#db
 body.posmode[data-bg=light] .btn.sec{background:#e2e8f0;color:#0f172a}
 .pi-mixed{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'><path d='M12 3 3 8l9 5 9-5-9-5zM3 13l9 5 9-5'/></svg>")}
 .c-acct{background:linear-gradient(135deg,#0f766e,#14b8a6)}
+
+/* stage 4: toggle switches + section cards */
+.sw{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;cursor:pointer;position:relative}
+.sw span{display:flex;flex-direction:column;gap:2px;flex:1}.sw small{color:#64748b;font-size:12px;font-weight:400}
+.sw input[type=checkbox]{position:absolute;opacity:0;width:0;height:0}
+.sw i{flex:0 0 46px;height:26px;border-radius:13px;background:#cbd5e1;position:relative;transition:.2s}
+.sw i:after{content:'';position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}
+.sw input:checked+i{background:#16a34a}.sw input:checked+i:after{inset-inline-start:23px}
+.sw input:focus-visible+i{outline:2px solid #2563eb;outline-offset:2px}
+.panel>h3 svg{width:18px;height:18px;vertical-align:-3px;margin-inline-end:6px;opacity:.75}

@@ -2,24 +2,24 @@
 // ---------- settings + currencies ----------
 pages.settings = async function (el) {
   const [s, currencies] = await Promise.all([api('/settings'), api('/currencies')]);
-  el.innerHTML = `<div class="grid2"><div class="panel"><h3>إعدادات المتجر</h3><div class="body"><form id="sf">
+  el.innerHTML = `<div class="grid2"><form id="sf" style="display:contents"><div class="panel"><h3>${ICONS.branch} بيانات المتجر</h3><div class="body">
     <div class="field"><label>اسم المتجر</label><input name="store_name" value="${esc(s.store_name)}"></div>
     <div class="row"><div class="field"><label>العملة الأساسية</label><input name="currency" value="${esc(s.currency)}"></div>
     <div class="field"><label>حد تنبيه المخزون الافتراضي</label><input name="low_stock_default" type="number" min="0" value="${esc(s.low_stock_default)}"></div></div>
     <div class="row"><div class="field"><label>تنبيه انتهاء الصلاحية قبل (أيام)</label><input name="expiry_days" type="number" min="0" value="${esc(s.expiry_days)}"></div>
     <div class="field"><label>مفتاح الدولة لواتساب (مثال 970 أو 972 أو 962)</label><input name="phone_country_code" value="${esc(s.phone_country_code)}"></div></div>
-    <h4 style="margin:14px 0 6px">فاتورة الكاشير</h4>
+    </div></div><div class="panel"><h3>${ICONS.receipt} فاتورة الكاشير</h3><div class="body">
     <div class="row"><div class="field"><label>عنوان المتجر (يظهر أسفل الفاتورة)</label><input name="store_address" value="${esc(s.store_address)}" placeholder="غزة - النصر - بجوار ..."></div>
     <div class="field"><label>رقم الجوال</label><input name="store_phone" value="${esc(s.store_phone)}"></div></div>
     <div class="row"><div class="field"><label>نص أسفل الفاتورة</label><input name="receipt_footer" value="${esc(s.receipt_footer)}"></div>
     <div class="field"><label>حجم ورق الطباعة</label><select name="receipt_paper"><option value="80" ${s.receipt_paper !== 'a5' ? 'selected' : ''}>طابعة حرارية 80mm</option><option value="a5" ${s.receipt_paper === 'a5' ? 'selected' : ''}>ورق A5</option></select></div></div>
-    <h4 style="margin:14px 0 6px">الميزان الإلكتروني</h4>
+    </div></div><div class="panel"><h3>${ICONS.barcode} الميزان الإلكتروني</h3><div class="body">
     <p style="color:#64748b;font-size:13px;margin:0 0 8px">باركود الميزان 13 رقماً: بادئة + رمز المنتج (PLU) + 5 أرقام للوزن أو السعر + رقم تحقق. اضبط البادئة حسب ميزانك (غالباً 20 إلى 29).</p>
     <div class="row"><div class="field"><label>بادئة باركود الميزان</label><input name="scale_prefix" value="${esc(s.scale_prefix)}" maxlength="3"></div>
     <div class="field"><label>الرقم المضمّن في الباركود</label><select name="scale_mode"><option value="weight" ${s.scale_mode !== 'price' ? 'selected' : ''}>الوزن (غرام)</option><option value="price" ${s.scale_mode === 'price' ? 'selected' : ''}>السعر</option></select></div></div>
-    <h4 style="margin:14px 0 6px">المخزون</h4>
-    <div class="field"><label>البيع عند نفاد المخزون أو لمنتج غير مُدخل كمية</label><select name="allow_negative_stock"><option value="0" ${s.allow_negative_stock !== '1' ? 'selected' : ''}>ممنوع (لا يُباع أكثر من المتوفر)</option><option value="1" ${s.allow_negative_stock === '1' ? 'selected' : ''}>مسموح (يصبح المخزون بالسالب)</option></select></div>
-    <button class="btn">حفظ</button></form></div></div>
+    </div></div><div class="panel"><h3>${ICONS.box} المخزون</h3><div class="body">
+    <label class="sw"><span><b>السماح بالمخزون السالب</b><small>تفعيل = السماح بالبيع عند نفاد الكمية أو لمنتج بلا كمية (الافتراضي: ممنوع)</small></span><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1" ${s.allow_negative_stock === '1' ? 'checked' : ''}><i></i></label>
+    <button class="btn">حفظ الإعدادات</button></div></div></form>
     <div class="panel"><h3>إعدادات شاشة الكاش (POS)</h3><div class="body">
       <div class="field"><label>وضع البحث الافتراضي</label><select id="posmode"><option value="barcode">باركود</option><option value="name">بحث بالاسم</option></select></div>
       <div class="field"><label>لون خلفية شاشة الكاش</label><select id="posbg"><option value="dark">داكن (افتراضي)</option><option value="blue">أزرق داكن</option><option value="green">أخضر داكن</option><option value="purple">بنفسجي داكن</option><option value="light">فاتح</option></select></div>
@@ -40,7 +40,7 @@ pages.settings = async function (el) {
       <div class="field"><label>المفتاح العام (publishable)</label><input name="key" dir="ltr" value="${esc(sy.key)}"></div></div>
       <div class="row"><div class="field"><label>البريد الإلكتروني (حساب المزامنة)</label><input name="email" dir="ltr" value="${esc(sy.email)}"></div>
       <div class="field"><label>كلمة المرور ${sy.has_password ? '(محفوظة، اتركها فارغة للإبقاء عليها)' : ''}</label><input name="password" type="password" dir="ltr" autocomplete="new-password"></div></div>
-      <label class="chk"><input type="checkbox" name="auto" ${sy.auto ? 'checked' : ''}> رفع تلقائي كل 5 دقائق</label>
+      <label class="sw"><span><b>رفع تلقائي كل 5 دقائق</b></span><input type="checkbox" name="auto" ${sy.auto ? 'checked' : ''}><i></i></label>
       <p id="sst" style="font-size:13px;color:${sy.last_error ? '#dc2626' : '#64748b'}">${sy.last_error ? esc(sy.last_error) : sy.last_sync ? 'آخر رفع ناجح: ' + esc(sy.last_sync.replace('T', ' ').slice(0, 16)) + ' (UTC)' : 'لم يتم الرفع بعد'}</p>
       <button class="btn">حفظ</button> <button type="button" class="btn ok" id="syrun">رفع الآن</button> <button type="button" class="btn" id="syimp" style="background:#7c3aed">استيراد من الجوال (فواتير وسندات ومصاريف)</button> <button type="button" class="btn sec" id="syinsp">فحص بيانات الجوال</button> <a class="btn sec" href="/owner.html" target="_blank">فتح لوحة المالك</a></form></div></div>`);
     const syBody = () => { const f = new FormData($('#syf')); return { url: f.get('url'), key: f.get('key'), email: f.get('email'), password: f.get('password'), auto: f.get('auto') === 'on' }; };
