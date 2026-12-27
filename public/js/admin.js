@@ -20,11 +20,18 @@ pages.settings = async function (el) {
     <h4 style="margin:14px 0 6px">المخزون</h4>
     <div class="field"><label>البيع عند نفاد المخزون أو لمنتج غير مُدخل كمية</label><select name="allow_negative_stock"><option value="0" ${s.allow_negative_stock !== '1' ? 'selected' : ''}>ممنوع (لا يُباع أكثر من المتوفر)</option><option value="1" ${s.allow_negative_stock === '1' ? 'selected' : ''}>مسموح (يصبح المخزون بالسالب)</option></select></div>
     <button class="btn">حفظ</button></form></div></div>
+    <div class="panel"><h3>إعدادات شاشة الكاش (POS)</h3><div class="body">
+      <div class="field"><label>وضع البحث الافتراضي</label><select id="posmode"><option value="barcode">باركود</option><option value="name">بحث بالاسم</option></select></div>
+      <div class="field"><label>لون خلفية شاشة الكاش</label><select id="posbg"><option value="dark">داكن (افتراضي)</option><option value="blue">أزرق داكن</option><option value="green">أخضر داكن</option><option value="purple">بنفسجي داكن</option><option value="light">فاتح</option></select></div>
+      <p style="color:#64748b;font-size:12px">يُحفظ على هذا الجهاز فقط.</p></div></div>
     <div class="panel"><h3>العملات وأسعار الصرف</h3><div class="body">
       <p style="color:#64748b;font-size:13px;margin-top:0">سعر الصرف = كم ${esc(s.currency)} تساوي وحدة واحدة من العملة. مثال: دولار = 3.6</p>
       <table><thead><tr><th>الرمز</th><th>الاسم</th><th>السعر</th><th></th></tr></thead><tbody>
       ${currencies.map(c => `<tr><td>${esc(c.code)} ${esc(c.symbol)}</td><td>${esc(c.name)}</td><td>${num(c.rate)}</td><td style="white-space:nowrap"><button class="btn sm sec" data-e="${esc(c.code)}">تعديل</button> <button class="btn sm danger" data-d="${esc(c.code)}">حذف</button></td></tr>`).join('') || '<tr><td class="empty" colspan="4">لا توجد عملات إضافية</td></tr>'}</tbody></table>
       <button class="btn" id="addc" style="margin-top:10px">+ عملة</button></div></div></div>`;
+  $('#posmode').value = lsGet('pos_mode', 'barcode'); $('#posbg').value = lsGet('pos_bg', 'dark');
+  $('#posmode').onchange = e => { lsSet('pos_mode', e.target.value); toast('تم الحفظ'); };
+  $('#posbg').onchange = e => { lsSet('pos_bg', e.target.value); toast('تم الحفظ'); };
   const sy = await api('/sync').catch(() => null);
   if (sy) {
     el.insertAdjacentHTML('beforeend', `<div class="panel" style="margin-top:16px"><h3>لوحة المالك على الجوال (مزامنة)</h3><div class="body">

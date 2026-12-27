@@ -303,3 +303,20 @@ body.posmode details summary{color:#818cf8}
 .toolbar select,.toolbar input:not(.grow){width:auto;min-width:150px}
 .toolbar .grow{flex:1 1 240px;width:auto}
 .c-cash{background:linear-gradient(135deg,#5b21b6,#7c3aed)}
+
+/* stage 2: POS modes, hold, bg themes */
+.modes{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.modes .chip.on{background:#6366f1;border-color:#6366f1;color:#fff}
+#holdlist{margin-inline-start:auto;border-color:#f59e0b;color:#f59e0b}
+body.posmode .modal{color:#0f172a}
+body.posmode[data-bg=blue]{background:#08142b}body.posmode[data-bg=blue] .pos>.panel,body.posmode[data-bg=blue] .pos>div:last-child,body.posmode[data-bg=blue] .panel>h3{background:#0b1b3a}
+body.posmode[data-bg=green]{background:#07160f}body.posmode[data-bg=green] .pos>.panel,body.posmode[data-bg=green] .pos>div:last-child,body.posmode[data-bg=green] .panel>h3{background:#0a1f15}
+body.posmode[data-bg=purple]{background:#120a24}body.posmode[data-bg=purple] .pos>.panel,body.posmode[data-bg=purple] .pos>div:last-child,body.posmode[data-bg=purple] .panel>h3{background:#1a0f33}
+body.posmode[data-bg=light]{background:#eef1f7;color:#0f172a}
+body.posmode[data-bg=light] .pos>.panel,body.posmode[data-bg=light] .pos>div:last-child,body.posmode[data-bg=light] .panel>h3{background:#fff;color:#0f172a}
+body.posmode[data-bg=light] .pcard{background:#fff;border-color:#dbe1ee;color:#0f172a}
+body.posmode[data-bg=light] input,body.posmode[data-bg=light] select{background:#fff;color:#0f172a;border-color:#cbd5e1}
+body.posmode[data-bg=light] #q{background:#fff}
+body.posmode[data-bg=light] .chip{background:#fff;color:#334155;border-color:#dbe1ee}
+body.posmode[data-bg=light] .btn.sec{background:#e2e8f0;color:#0f172a}
+.pi-mixed{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'><path d='M12 3 3 8l9 5 9-5-9-5zM3 13l9 5 9-5'/></svg>")}

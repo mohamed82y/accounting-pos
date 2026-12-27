@@ -65,6 +65,7 @@ function receiptHtml(s) {
       <tr class="grand"><td>صافي الفاتورة</td><td>${Number(s.total).toFixed(2)}</td></tr>
       <tr><td>المبلغ المدفوع</td><td>${Number(s.paid).toFixed(2)}</td></tr>
       ${s.pay_method && s.pay_method !== 'cash' ? `<tr><td>طريقة الدفع</td><td>${esc(PAY_METHODS[s.pay_method] || s.pay_method)}</td></tr>` : ''}
+      ${s.pay_ref ? `<tr><td>رقم العملية</td><td>${esc(s.pay_ref)}</td></tr>` : ''}
       ${s.pay_currency ? `<tr><td>المقبوض بعملة ${esc(s.pay_currency)}</td><td>${num(s.pay_foreign)}</td></tr>` : ''}
       <tr class="${debt > 0.001 ? 'debt' : ''}"><td>المبلغ المتبقي</td><td>${debt > 0.001 ? debt.toFixed(2) : '0.00'}</td></tr>
     </table>
@@ -107,7 +108,7 @@ pages.pos = async function (el) {
   for (let i = cart.length - 1; i >= 0; i--) if (!cart[i].custom && !byId.has(cart[i].pid)) cart.splice(i, 1);
 
   el.innerHTML = `<div class="pos">
-    <div><div class="toolbar"><input class="grow" id="q" placeholder="ابحث بالاسم أو امسح الباركود ثم Enter" autofocus><button class="btn sec" id="quick" type="button">+ منتج سريع</button></div><div class="chips" id="chips"></div><div class="pgrid" id="grid"></div></div>
+    <div><div class="modes"><button type="button" class="chip" data-mode="barcode">باركود</button><button type="button" class="chip" data-mode="name">بحث بالاسم</button><button type="button" class="chip" id="holdlist">معلّقة (<span id="holdn">0</span>)</button></div><div class="toolbar"><input class="grow" id="q" autofocus><button class="btn sec" id="quick" type="button">+ منتج سريع</button></div><div class="chips" id="chips"></div><div class="pgrid" id="grid"></div></div>
     <div class="panel"><h3>السلة</h3><div class="body">
       <div id="cart"></div>
       <div class="field" style="margin-top:12px"><label>العميل</label>
@@ -115,17 +116,24 @@ pages.pos = async function (el) {
       <div class="row"><div class="field"><label>خصم (${esc(cur())})</label><input id="disc" type="number" min="0" step="0.01" value="0"></div>
       <div class="field"><label>عملة الدفع</label><select id="paycur"><option value="">${esc(cur())}</option>${currencies.map(c => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.name)}</option>`).join('')}</select></div></div>
       <div class="field paywrap"><label>طريقة الدفع</label><div class="paybtns" id="paybtns">${Object.entries(PAY_METHODS).map(([k, v], i) => `<button type="button" class="paybtn ${i ? '' : 'on'}" data-m="${k}"><span class="pi pi-${k}"></span>${v}</button>`).join('')}</div><select id="paymethod" class="hidden">${Object.entries(PAY_METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div class="row hidden" id="mixrow"><div class="field"><label>كاش</label><input id="mixcash" type="number" min="0" step="0.01"></div><div class="field"><label>فيزا</label><input id="mixcard" type="number" min="0" step="0.01"></div></div>
+      <div class="field hidden" id="refrow"><label>رقم الحوالة / رقم العملية (اختياري)</label><input id="payref" maxlength="80"></div>
       <div class="field"><label id="paidlbl">المدفوع (اتركه فارغاً للدفع الكامل)</label><input id="paid" type="number" min="0" step="0.01"></div>
       <div class="totals" id="tot"></div>
-      <button class="btn ok" id="pay" style="width:100%;margin-top:10px;padding:12px">إتمام البيع</button>
+      <button class="btn ok" id="pay" style="width:100%;margin-top:10px;padding:12px">إتمام البيع</button><button class="btn sec" id="hold" type="button" style="width:100%;margin-top:8px">تعليق الفاتورة</button>
     </div></div></div>`;
 
   const allowNeg = () => state.settings.allow_negative_stock === '1';
   let grp = '';
+  document.body.dataset.bg = lsGet('pos_bg', 'dark');
+  let mode = lsGet('pos_mode', 'barcode');
+  const setMode = m => { mode = m; lsSet('pos_mode', m); document.querySelectorAll('.modes [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m)); $('#q').placeholder = m === 'barcode' ? 'امسح الباركود أو اكتبه واضغط Enter' : 'ابحث بالاسم أو الكود...'; drawGrid(); $('#q').focus(); };
+  const getHold = () => lsGet('pos_hold', []);
+  const drawHoldN = () => { $('#holdn').textContent = getHold().length; };
   const usedBase = (pid, except) => cart.reduce((a, l) => a + (l.pid === pid && l !== except ? l.qty * l.factor : 0), 0);
   const unitsOf = p => [{ name: p.base_unit, factor: 1, price: p.price }, ...p.units];
   const drawGrid = () => {
-    const q = $('#q').value.trim().toLowerCase();
+    const q = mode === 'name' ? $('#q').value.trim().toLowerCase() : '';
     const groups = [...new Set(products.map(p => p.category).filter(Boolean))].sort();
     if (grp && !groups.includes(grp)) grp = '';
     $('#chips').innerHTML = groups.length ? [''].concat(groups).map(g => `<button class="chip ${g === grp ? 'on' : ''}" data-g="${esc(g)}">${g ? esc(g) : 'الكل'}</button>`).join('') : '';
@@ -208,7 +216,33 @@ pages.pos = async function (el) {
   }
 
   $('#grid').onclick = e => { const c = e.target.closest('.pcard'); if (c) addProduct(byId.get(Number(c.dataset.id))); };
-  const setPM = v => { $('#paymethod').value = v; document.querySelectorAll('#paybtns .paybtn').forEach(b => b.classList.toggle('on', b.dataset.m === v)); };
+  const setPM = v => {
+    $('#paymethod').value = v; document.querySelectorAll('#paybtns .paybtn').forEach(b => b.classList.toggle('on', b.dataset.m === v));
+    $('#mixrow').classList.toggle('hidden', v !== 'mixed'); $('#refrow').classList.toggle('hidden', v === 'cash');
+    $('#paid').closest('.field').classList.toggle('hidden', v === 'mixed'); if (v === 'mixed') syncMix(); else if (!$('#paid').value) calc();
+  };
+  const syncMix = () => { const c = Number($('#mixcash').value) || 0, d = Number($('#mixcard').value) || 0; $('#paid').value = c + d > 0 ? String(Math.round((c + d) * 100) / 100) : ''; calc(); };
+  $('#mixcash').oninput = $('#mixcard').oninput = syncMix;
+  document.querySelector('.modes').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); };
+  $('#hold').onclick = () => {
+    if (!cart.length) return toast('السلة فارغة', true);
+    const h = getHold(); h.push({ id: Date.now(), time: nowLocal(), cart: JSON.parse(JSON.stringify(cart)), cust: $('#cust').value, disc: $('#disc').value });
+    lsSet('pos_hold', h); cart.length = 0; $('#disc').value = '0'; $('#cust').value = ''; drawCart(); drawHoldN(); toast('تم تعليق الفاتورة');
+  };
+  $('#holdlist').onclick = () => {
+    const h = getHold(); if (!h.length) return toast('لا توجد فواتير معلّقة');
+    const bg = modal('الفواتير المعلّقة', `<table><thead><tr><th>الوقت</th><th>الأصناف</th><th>الإجمالي</th><th></th></tr></thead><tbody>${h.map(x => `<tr><td>${esc(x.time)}</td><td>${x.cart.length}</td><td>${money(x.cart.reduce((a, l) => a + l.price * l.qty, 0))}</td><td style="white-space:nowrap"><button class="btn sm" data-r="${x.id}" type="button">استرجاع</button> <button class="btn sm danger" data-del="${x.id}" type="button">حذف</button></td></tr>`).join('')}</tbody></table>`, null, 'إغلاق');
+    bg.onclick = e => {
+      const r = e.target.dataset.r, d = e.target.dataset.del, list = getHold();
+      if (r) {
+        if (cart.length) return toast('أفرغ السلة أو علّقها أولاً', true);
+        const x = list.find(i => String(i.id) === r); if (!x) return;
+        x.cart = x.cart.filter(l => l.custom || byId.has(l.pid)); cart.push(...x.cart);
+        $('#cust').value = x.cust || ''; $('#disc').value = x.disc || '0';
+        lsSet('pos_hold', list.filter(i => i !== x)); bg.remove(); drawCart(); drawHoldN();
+      } else if (d) { lsSet('pos_hold', list.filter(i => String(i.id) !== d)); bg.remove(); drawHoldN(); toast('تم الحذف'); }
+    };
+  };
   $('#paybtns').onclick = e => { const b = e.target.closest('[data-m]'); if (b) setPM(b.dataset.m); };
   $('#quick').onclick = () => modal('منتج سريع (بدون تعريف مسبق)',
     '<div class="field"><label>الاسم</label><input name="name" required></div><div class="row"><div class="field"><label>السعر</label><input name="price" type="number" step="0.01" min="0" required></div><div class="field"><label>الكمية</label><input name="qty" type="number" step="any" min="0.001" value="1" required></div></div><div class="field"><label>التكلفة (اختياري، لحساب الربح)</label><input name="cost" type="number" step="0.01" min="0" value="0"></div>',
@@ -226,7 +260,7 @@ pages.pos = async function (el) {
         if (p.barcode && p.barcode === v) { hit = [p, p.base_unit]; break; }
         const u = p.units.find(x => x.barcode && x.barcode === v); if (u) { hit = [p, u.name]; break; }
       }
-      if (!hit) return toast('لا يوجد منتج بهذا الباركود', true);
+      if (!hit) { if (mode === 'name') return; return toast('لا يوجد منتج بهذا الباركود', true); }
       addProduct(hit[0], hit[1]);
     }
     $('#q').value = ''; drawGrid();
@@ -260,7 +294,7 @@ pages.pos = async function (el) {
     if (t.debt > 0.001 && !custId) throw new Error('البيع بالدين يتطلب اختيار عميل');
     for (const l of cart) if (l.track && l.serials.length !== l.qty) throw new Error(`اختر السيريال للمنتج ${l.name}`);
     const payload = {
-      client_uid: uid(), pay_method: $('#paymethod').value, customer_id: custId, discount: t.disc,
+      client_uid: uid(), pay_method: $('#paymethod').value, pay_ref: $('#payref').value.trim(), cash_part: Number($('#mixcash').value) || 0, customer_id: custId, discount: t.disc,
       items: cart.map(l => l.custom ? { custom: true, name: l.name, qty: l.qty, price: l.price, cost: l.cost } : ({ product_id: l.pid, qty: l.qty, unit: l.unit, price: l.price, ...(l.track ? { serials: l.serials } : {}) })),
       ...(t.code ? { pay_currency: t.code, pay_amount: t.payForeign } : { paid: t.paid }),
     };
@@ -268,7 +302,7 @@ pages.pos = async function (el) {
     const custPhone = custId ? customers.find(c => c.id === Number(custId))?.phone : '';
     const preview = {
       id: null, created_at: nowLocal(), cashier: state.user.name, customer: custName, customer_phone: custPhone, subtotal: t.sub, discount: t.disc, total: t.total, paid: t.paid,
-      pay_method: $('#paymethod').value, pay_currency: t.code, pay_foreign: t.payForeign || 0, items: cart.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, price: l.price })),
+      pay_method: $('#paymethod').value, pay_ref: $('#payref').value.trim(), pay_currency: t.code, pay_foreign: t.payForeign || 0, items: cart.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, price: l.price })),
     };
     const queueIt = () => {
       if (cart.some(l => l.track)) throw new Error('لا يمكن إتمام بيع منتج ذي سيريال بدون اتصال');
@@ -282,10 +316,10 @@ pages.pos = async function (el) {
     let r;
     try { r = await api('/sales', 'POST', payload); }
     catch (e) { if (e.offline) return queueIt(); throw e; }
-    cart.length = 0; setPM('cash'); $('#paid').value = ''; $('#disc').value = '0';
+    cart.length = 0; setPM('cash'); $('#mixcash').value = $('#mixcard').value = $('#payref').value = ''; $('#paid').value = ''; $('#disc').value = '0';
     toast('تم البيع بنجاح');
     showReceiptById(r.id);
     pages.pos(el); // refresh stock & balances
   });
-  drawGrid(); drawCart();
+  setMode(mode); drawHoldN(); drawGrid(); drawCart();
 };

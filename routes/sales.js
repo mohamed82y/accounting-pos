@@ -2,7 +2,7 @@
 const L = require('../lib');
 const { db, wrap, bad, tx, need, round2, r3, getStock, addStock, serialLog, currencyRate, branchScope, getSettings } = L;
 
-const PAY_METHODS = ['cash', 'bank_app', 'wallet', 'paypal', 'card'];
+const PAY_METHODS = ['cash', 'bank_app', 'wallet', 'paypal', 'card', 'mixed'];
 function resolveUnit(p, name) {
   if (!name || name === p.base_unit) return { factor: 1, uname: p.base_unit, uprice: p.price };
   const u = db.prepare('SELECT * FROM product_units WHERE product_id=? AND name=?').get(p.id, name);
@@ -90,7 +90,9 @@ module.exports = (app, auth) => {
          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,datetime('now','localtime')))`
       ).run(customerId, req.user.id, subtotal, disc, total, paidAmt, branch, b.client_uid ? String(b.client_uid) : null, payCur, payRate, payForeign, offline ? 1 : 0, PAY_METHODS.includes(b.pay_method) ? b.pay_method : 'cash', created);
       const sid = Number(r.lastInsertRowid);
-      db.prepare('UPDATE sales SET cash_paid=? WHERE id=?').run((PAY_METHODS.includes(b.pay_method) ? b.pay_method : 'cash') === 'cash' ? paidAmt : 0, sid);
+      { const pm = PAY_METHODS.includes(b.pay_method) ? b.pay_method : 'cash';
+        const cp = pm === 'cash' ? paidAmt : pm === 'mixed' ? round2(Math.min(Math.max(Number(b.cash_part) || 0, 0), paidAmt)) : 0;
+        db.prepare('UPDATE sales SET cash_paid=?, pay_ref=? WHERE id=?').run(cp, String(b.pay_ref || '').slice(0, 80), sid); }
       for (const l of lines) {
         const ir = db.prepare('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost,unit,factor) VALUES(?,?,?,?,?,?,?,?)')
           .run(sid, l.p.id, l.p.name, l.qty, l.price, l.p.cost * l.factor, l.uname, l.factor);
