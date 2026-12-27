@@ -108,12 +108,12 @@ pages.pos = async function (el) {
   for (let i = cart.length - 1; i >= 0; i--) if (!cart[i].custom && !byId.has(cart[i].pid)) cart.splice(i, 1);
 
   el.innerHTML = `<div class="pos">
-    <div><div class="modes"><button type="button" class="chip" data-mode="barcode">باركود</button><button type="button" class="chip" data-mode="name">بحث بالاسم</button><button type="button" class="chip" id="holdlist">معلّقة (<span id="holdn">0</span>)</button></div><div class="toolbar"><input class="grow" id="q" autofocus><button class="btn sec" id="quick" type="button">+ منتج سريع</button></div><div class="chips" id="chips"></div><div class="pgrid" id="grid"></div></div>
-    <div class="panel"><h3>السلة</h3><div class="body">
+    <div><div class="modes"><button type="button" class="chip" data-mode="barcode">باركود</button><button type="button" class="chip" data-mode="name">بحث بالاسم</button><button type="button" class="chip" id="shiftbtn"></button><button type="button" class="chip" id="holdlist">معلّقة (<span id="holdn">0</span>)</button></div><div class="toolbar"><input class="grow" id="q" autofocus><button class="btn sec" id="quick" type="button">+ منتج سريع</button></div><div class="chips" id="chips"></div><div class="pgrid" id="grid"></div></div>
+    <div class="panel"><h3>السلة <span class="badge" id="cartn">0</span><button class="btn sm danger" id="clear" type="button" style="float:left">مسح</button></h3><div class="body">
       <div id="cart"></div>
       <div class="field" style="margin-top:12px"><label>العميل</label>
         <select id="cust"><option value="">زبون نقدي</option>${customers.map(c => `<option value="${c.id}">${esc(c.name)}${c.debt > 0 ? ' (دين ' + money(c.debt) + ')' : ''}</option>`).join('')}</select></div>
-      <div class="row"><div class="field"><label>خصم (${esc(cur())})</label><input id="disc" type="number" min="0" step="0.01" value="0"></div>
+      <div class="row"><div class="field"><label>خصم <select id="disctype" style="width:auto;padding:1px 4px;font-size:12px"><option value="amt">${esc(cur())}</option><option value="pct">%</option></select></label><input id="disc" type="number" min="0" step="0.01" value="0"></div>
       <div class="field"><label>عملة الدفع</label><select id="paycur"><option value="">${esc(cur())}</option>${currencies.map(c => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.name)}</option>`).join('')}</select></div></div>
       <div class="field paywrap"><label>طريقة الدفع</label><div class="paybtns" id="paybtns">${[['cash', 'كاش', 'cash'], ['card', 'فيزا', 'card'], ['mixed', 'كاش + فيزا', 'mixed'], ['transfer', 'تحويل', 'bank_app']].map(([k, v, ic], i) => `<button type="button" class="paybtn pb-${k} ${i ? '' : 'on'}" data-m="${k}"><span class="pi pi-${ic}"></span>${v}</button>`).join('')}</div>
       <div class="field hidden" id="xferrow"><label>نوع التحويل</label><select id="xfer"><option value="bank_app">${PAY_METHODS.bank_app}</option><option value="wallet">${PAY_METHODS.wallet}</option><option value="paypal">${PAY_METHODS.paypal}</option></select></div><select id="paymethod" class="hidden">${Object.entries(PAY_METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
@@ -129,6 +129,21 @@ pages.pos = async function (el) {
   document.body.dataset.bg = lsGet('pos_bg', 'dark');
   let mode = lsGet('pos_mode', 'barcode');
   const setMode = m => { mode = m; lsSet('pos_mode', m); document.querySelectorAll('.modes [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m)); $('#q').placeholder = m === 'barcode' ? 'امسح الباركود أو اكتبه واضغط Enter' : 'ابحث بالاسم أو الكود...'; drawGrid(); $('#q').focus(); };
+  const shiftKey = 'pos_shift_' + (state.user && state.user.id);
+  const drawShift = () => {
+    const b = $('#shiftbtn'); if (!b || !b.isConnected) return clearInterval(PosState.tm);
+    const sh = lsGet(shiftKey, null);
+    if (!sh) { b.textContent = 'الوردية: مغلقة'; b.classList.remove('on'); return; }
+    const m = Math.floor((Date.now() - sh.start) / 60000); b.classList.add('on'); b.textContent = `الوردية: مفتوحة ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')} · ${sh.n} فاتورة`;
+  };
+  clearInterval(PosState.tm); PosState.tm = setInterval(drawShift, 30000);
+  $('#shiftbtn').onclick = () => {
+    const sh = lsGet(shiftKey, null);
+    if (!sh) { lsSet(shiftKey, { start: Date.now(), n: 0, total: 0 }); toast('تم فتح الوردية'); }
+    else confirmBox(`إغلاق الوردية؟ عدد الفواتير ${sh.n} بإجمالي ${money(sh.total)}`, () => { lsSet(shiftKey, null); drawShift(); toast('تم إغلاق الوردية'); });
+    drawShift();
+  };
+  const bumpShift = t => { const sh = lsGet(shiftKey, null); if (sh) { sh.n++; sh.total = Math.round((sh.total + t) * 100) / 100; lsSet(shiftKey, sh); } };
   const getHold = () => lsGet('pos_hold', []);
   const drawHoldN = () => { $('#holdn').textContent = getHold().length; };
   const usedBase = (pid, except) => cart.reduce((a, l) => a + (l.pid === pid && l !== except ? l.qty * l.factor : 0), 0);
@@ -145,26 +160,27 @@ pages.pos = async function (el) {
   };
   const calc = () => {
     const sub = cart.reduce((a, l) => a + l.price * l.qty, 0);
-    const disc = Math.min(Math.max(Number($('#disc').value) || 0, 0), sub);
+    const dv = Math.max(Number($('#disc').value) || 0, 0), disc = Math.round(Math.min($('#disctype').value === 'pct' ? sub * Math.min(dv, 100) / 100 : dv, sub) * 100) / 100;
     const total = Math.round((sub - disc) * 100) / 100;
     const code = $('#paycur').value, rate = code ? currencies.find(c => c.code === code).rate : 1;
     const raw = $('#paid').value;
-    let paid, payForeign = null;
+    let paid, payForeign = null, change = 0;
     if (code) {
       const full = Math.ceil((total / rate) * 100) / 100;
       payForeign = raw === '' ? full : Math.max(Number(raw) || 0, 0);
       paid = Math.min(total, payForeign * rate); if (total - paid <= 0.05) paid = total;
       $('#paidlbl').textContent = `المبلغ المقبوض بعملة ${code} (الكامل ≈ ${full.toFixed(2)})`;
     } else {
-      paid = raw === '' ? total : Math.min(Math.max(Number(raw) || 0, 0), total);
-      $('#paidlbl').textContent = 'المدفوع (اتركه فارغاً للدفع الكامل)';
+      const rcv = raw === '' ? total : Math.max(Number(raw) || 0, 0); paid = Math.min(rcv, total); change = $('#paymethod').value === 'cash' ? Math.max(rcv - total, 0) : 0;
+      $('#paidlbl').textContent = $('#paymethod').value === 'cash' ? 'المبلغ المستلم (اتركه فارغاً للدفع الكامل)' : 'المدفوع (اتركه فارغاً للدفع الكامل)';
     }
     paid = Math.round(paid * 100) / 100;
     const debt = Math.round((total - paid) * 100) / 100;
     $('#tot').innerHTML = `<div><span>المجموع</span><b>${money(sub)}</b></div><div><span>الخصم</span><b>${money(disc)}</b></div>
       <div class="grand"><span>الإجمالي</span><b>${money(total)}</b></div>
       ${currencies.length && total > 0 ? `<div class="conv">${currencies.map(c => `${(total / c.rate).toFixed(2)} ${esc(c.symbol || c.code)}`).join(' &nbsp;|&nbsp; ')}</div>` : ''}
-      ${debt > 0.001 ? `<div style="color:#dc2626"><span>دين</span><b>${money(debt)}</b></div>` : ''}`;
+      ${debt > 0.001 ? `<div style="color:#dc2626"><span>دين</span><b>${money(debt)}</b></div>` : ''}${change > 0.001 ? `<div style="color:#16a34a;font-size:17px"><span>الباقي للعميل</span><b>${money(change)}</b></div>` : ''}`;
+    $('#cartn').textContent = cart.length;
     return { sub, disc, total, paid, debt, code, payForeign };
   };
   const drawCart = () => {
@@ -231,7 +247,7 @@ pages.pos = async function (el) {
   document.querySelector('.modes').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); };
   $('#hold').onclick = () => {
     if (!cart.length) return toast('السلة فارغة', true);
-    const h = getHold(); h.push({ id: Date.now(), time: nowLocal(), cart: JSON.parse(JSON.stringify(cart)), cust: $('#cust').value, disc: $('#disc').value });
+    const h = getHold(); h.push({ id: Date.now(), time: nowLocal(), cart: JSON.parse(JSON.stringify(cart)), cust: $('#cust').value, disc: $('#disc').value, dt: $('#disctype').value });
     lsSet('pos_hold', h); cart.length = 0; $('#disc').value = '0'; $('#cust').value = ''; drawCart(); drawHoldN(); toast('تم تعليق الفاتورة');
   };
   $('#holdlist').onclick = () => {
@@ -243,7 +259,7 @@ pages.pos = async function (el) {
         if (cart.length) return toast('أفرغ السلة أو علّقها أولاً', true);
         const x = list.find(i => String(i.id) === r); if (!x) return;
         x.cart = x.cart.filter(l => l.custom || byId.has(l.pid)); cart.push(...x.cart);
-        $('#cust').value = x.cust || ''; $('#disc').value = x.disc || '0';
+        $('#cust').value = x.cust || ''; $('#disc').value = x.disc || '0'; $('#disctype').value = x.dt || 'amt';
         lsSet('pos_hold', list.filter(i => i !== x)); bg.remove(); drawCart(); drawHoldN();
       } else if (d) { lsSet('pos_hold', list.filter(i => String(i.id) !== d)); bg.remove(); drawHoldN(); toast('تم الحذف'); }
     };
@@ -291,6 +307,8 @@ pages.pos = async function (el) {
     if (t.ser != null) pickSerials(Number(t.ser));
   };
   for (const id of ['#disc', '#paid']) $(id).oninput = calc;
+  $('#disctype').onchange = calc;
+  $('#clear').onclick = () => { if (!cart.length) return; cart.length = 0; $('#disc').value = '0'; drawCart(); };
   $('#paycur').onchange = () => { $('#paid').value = ''; calc(); };
 
   let noPrint = false;
@@ -324,10 +342,10 @@ pages.pos = async function (el) {
     let r;
     try { r = await api('/sales', 'POST', payload); }
     catch (e) { if (e.offline) return queueIt(); throw e; }
-    cart.length = 0; setPM('cash'); $('#mixcash').value = $('#mixcard').value = $('#payref').value = ''; $('#paid').value = ''; $('#disc').value = '0';
-    toast('تم البيع بنجاح');
+    cart.length = 0; setPM('cash'); $('#mixcash').value = $('#mixcard').value = $('#payref').value = ''; $('#paid').value = ''; $('#disc').value = '0'; $('#disctype').value = 'amt';
+    bumpShift(t.total); toast('تم البيع بنجاح');
     if (!np) showReceiptById(r.id);
     pages.pos(el); // refresh stock & balances
   });
-  setMode(mode); drawHoldN(); drawGrid(); drawCart();
+  drawShift(); setMode(mode); drawHoldN(); drawGrid(); drawCart();
 };
