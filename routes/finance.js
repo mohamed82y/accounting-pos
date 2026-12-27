@@ -28,6 +28,19 @@ module.exports = (app, auth) => {
       total_revenue: one('SELECT COALESCE(SUM(total),0) v FROM sales WHERE branch_id=?', b).v,
       debts_total: round2(d.reduce((a, x) => a + x.debt, 0)),
       debts_count: d.filter(x => x.debt > 0.001).length,
+      ...(() => {
+        const cashMod = require('./cash'), mv = cashMod.movements(b), bal = cashMod.balances(mv), td = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        const tdm = mv.filter(r => r.date === td && r.acct === 'cash');
+        const mon = td.slice(0, 8) + '01', rng = "date(s.created_at)>=? AND date(s.created_at)<=? AND s.branch_id=?";
+        return {
+          cash_balance: bal.cash, bank_balance: bal.bank,
+          cash_in_today: round2(tdm.reduce((a, r) => a + r.in, 0)), cash_out_today: round2(tdm.reduce((a, r) => a + r.out, 0)),
+          payables: round2(supplierBalances().reduce((a, x) => a + Math.max(x.balance, 0), 0)),
+          stock_value: round2(one('SELECT COALESCE(SUM(MAX(st.qty,0)*p.cost),0) v FROM stock st JOIN products p ON p.id=st.product_id WHERE p.active=1 AND st.branch_id=?', b).v),
+          month_top: db.prepare(`SELECT i.name,SUM(i.qty*i.price) total FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE ${rng} GROUP BY i.name ORDER BY total DESC LIMIT 10`).all(mon, td, b),
+          month_daily: db.prepare(`SELECT date(s.created_at) day,SUM(s.total) total FROM sales s WHERE ${rng} GROUP BY day ORDER BY day`).all(mon, td, b),
+        };
+      })(),
       low_stock: db.prepare(
         `SELECT p.id,p.name,p.category,COALESCE(s.qty,0) qty FROM products p LEFT JOIN stock s ON s.product_id=p.id AND s.branch_id=?
          WHERE p.active=1 AND COALESCE(s.qty,0)<=p.min_qty ORDER BY qty LIMIT 8`).all(b),

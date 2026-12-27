@@ -113,3 +113,5 @@ module.exports = (app, auth) => {
     res.json(rows.map(r => ({ ...r, label: k.label })));
   }));
 };
+
+module.exports.movements = movements; module.exports.balances = balances;

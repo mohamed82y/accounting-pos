@@ -11,14 +11,24 @@ pages.dashboard = async function (el) {
   const card = (cls, n, l, icon, sub) => `<div class="stat ${cls}"><div><div class="num">${n}</div><div class="lbl">${l}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${ICONS[icon]}</div>`;
   el.innerHTML = `
     <div class="stats">
-      ${card('g-blue', money(d.sales_today), 'مبيعات اليوم (هذا الفرع)', 'coin', num(d.invoices_today) + ' فاتورة')}
-      ${card('g-green', money(d.total_revenue), 'إجمالي الإيرادات', 'wallet', num(d.total_invoices) + ' فاتورة')}
-      ${card('g-orange', money(d.debts_total), 'ذمم العملاء', 'users', 'إجمالي المديونية')}
-      ${card('g-purple', num(d.debts_count), 'الديون النشطة', 'receipt', 'عملاء عليهم دين')}
-      ${card('g-navy', num(d.total_products), 'إجمالي المنتجات', 'box', 'في المخزون')}
-      ${card('g-cyan', num(d.total_customers), 'إجمالي العملاء', 'users')}
+      ${card('g-blue', money(d.sales_today), 'صافي مبيعات اليوم', 'coin', num(d.invoices_today) + ' فاتورة')}
+      ${card('g-green', money(d.cash_balance), 'رصيد الصندوق', 'wallet', 'وارد اليوم ' + money(d.cash_in_today) + ' - صادر ' + money(d.cash_out_today))}
+      ${card('g-orange', money(d.debts_total), 'ذمم العملاء', 'users', 'إجمالي المديونية · ' + num(d.debts_count) + ' عميل')}
+      ${card('g-purple', money(d.payables), 'ذمم الموردين', 'truck', 'إجمالي المستحق')}
+    </div>
+    <div class="stats wide2">
+      ${card('g-navy', money(d.bank_balance), 'رصيد البنك', 'branch', 'فيزا + تحويلات')}
+      ${card('g-cyan', money(d.stock_value), 'قيمة المخزون الحالي', 'box', 'بسعر التكلفة')}
+    </div>
+    <div class="stats">
       ${card('g-amber', num(d.low_stock_count), 'منتجات منخفضة المخزون', 'warn', 'تحتاج إعادة طلب')}
       ${card('g-rose', num(d.expiring_count), 'منتجات وشيكة الانتهاء', 'clock')}
+      ${card('g-cyan', num(d.total_customers), 'إجمالي العملاء', 'users')}
+      ${card('g-navy', num(d.total_products), 'إجمالي المنتجات', 'box')}
+    </div>
+    <div class="grid2">
+      <div class="panel"><h3>أعلى 10 منتجات بقيمة المبيعات — الشهر الحالي</h3><div class="body">${(() => { const mx = Math.max(1, ...d.month_top.map(x => x.total)); return d.month_top.map(x => `<div class="hbar"><span>${esc(x.name)}</span><div><i style="width:${x.total / mx * 100}%"></i></div><b>${money(x.total)}</b></div>`).join('') || '<p style="color:#64748b">لا توجد مبيعات هذا الشهر</p>'; })()}</div></div>
+      <div class="panel"><h3>حجم المبيعات اليومي — الشهر الحالي</h3><div class="body">${(() => { const mx = Math.max(1, ...d.month_daily.map(x => x.total)); return d.month_daily.length ? `<div class="vbars">${d.month_daily.map(x => `<div title="${esc(x.day)}: ${money(x.total)}"><i style="height:${Math.max(3, x.total / mx * 100)}%"></i><small>${esc(x.day.slice(8))}</small></div>`).join('')}</div>` : '<p style="color:#64748b">لا توجد مبيعات هذا الشهر</p>'; })()}</div></div>
     </div>
     <div class="grid2">
       <div class="panel"><h3>آخر المبيعات</h3><div class="tablewrap"><table>
