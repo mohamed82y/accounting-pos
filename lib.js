@@ -37,6 +37,21 @@ CREATE TABLE IF NOT EXISTS serial_log(
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
 CREATE TABLE IF NOT EXISTS currencies(
   code TEXT PRIMARY KEY, name TEXT NOT NULL, symbol TEXT DEFAULT '', rate REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS quotes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, user_id INTEGER, branch_id INTEGER NOT NULL DEFAULT 1, tier TEXT DEFAULT 'price',
+  subtotal REAL NOT NULL DEFAULT 0, discount REAL NOT NULL DEFAULT 0, tax REAL NOT NULL DEFAULT 0, total REAL NOT NULL DEFAULT 0,
+  note TEXT DEFAULT '', valid_until TEXT, status TEXT NOT NULL DEFAULT 'open', sale_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE TABLE IF NOT EXISTS quote_items(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE, product_id INTEGER, name TEXT NOT NULL,
+  qty REAL NOT NULL, price REAL NOT NULL, line_disc REAL NOT NULL DEFAULT 0, unit TEXT DEFAULT '', factor REAL NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS purchase_returns(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id INTEGER NOT NULL, purchase_id INTEGER, user_id INTEGER, branch_id INTEGER NOT NULL DEFAULT 1,
+  total REAL NOT NULL, refund_method TEXT NOT NULL DEFAULT 'credit', cash_refund REAL NOT NULL DEFAULT 0, bank_refund REAL NOT NULL DEFAULT 0,
+  pay_ref TEXT DEFAULT '', note TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE TABLE IF NOT EXISTS purchase_return_items(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, return_id INTEGER NOT NULL REFERENCES purchase_returns(id) ON DELETE CASCADE, product_id INTEGER, name TEXT NOT NULL,
+  qty REAL NOT NULL, cost REAL NOT NULL, unit TEXT DEFAULT '', factor REAL NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS stock_transfers(
   id INTEGER PRIMARY KEY AUTOINCREMENT, from_branch INTEGER NOT NULL, to_branch INTEGER NOT NULL,
   user_id INTEGER, note TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
@@ -175,7 +190,8 @@ function supplierBalances(id) {
   const rows = db.prepare(
     `SELECT s.id,s.name,s.phone,s.address,
        COALESCE((SELECT SUM(total-paid) FROM purchases WHERE supplier_id=s.id),0) AS owed,
-       COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE supplier_id=s.id),0) AS repaid
+       COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE supplier_id=s.id),0)
+       + COALESCE((SELECT SUM(total-cash_refund-bank_refund) FROM purchase_returns WHERE supplier_id=s.id),0) AS repaid
      FROM suppliers s ${id ? 'WHERE s.id=?' : ''} ORDER BY s.name`).all(...(id ? [id] : []));
   return rows.map(r => ({ ...r, balance: round2(r.owed - r.repaid) }));
 }

@@ -24,6 +24,8 @@ function journal(branch) {
   }
   for (const p of db.prepare('SELECT p.*,s.name party FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=?').all(branch))
     add(p.created_at, 'فاتورة شراء', '#' + p.id, p.party, [['inv', p.total, 0], ['cash', 0, p.cash_paid], ['bank', 0, p.paid - p.cash_paid], ['ap', 0, p.total - p.paid]]);
+  for (const r of db.prepare('SELECT r.*,s.name party FROM purchase_returns r JOIN suppliers s ON s.id=r.supplier_id WHERE r.branch_id=?').all(branch))
+    add(r.created_at, 'مرتجع مشتريات', '#' + r.id, r.party, [['cash', r.cash_refund, 0], ['bank', r.bank_refund, 0], ['ap', r.total - r.cash_refund - r.bank_refund, 0], ['inv', 0, r.total]]);
   for (const d of db.prepare('SELECT d.*,c.name party FROM debt_payments d JOIN customers c ON c.id=d.customer_id WHERE d.branch_id=?').all(branch)) {
     if (d.method === 'discount') add(d.created_at, 'خصم عميل', '#' + d.id, d.party, [['disc_all', d.amount, 0], ['ar', 0, d.amount]]);
     else add(d.created_at, 'سند قبض', '#' + d.id, d.party, [[d.method === 'bank' ? 'bank' : 'cash', d.amount, 0], ['ar', 0, d.amount]]);

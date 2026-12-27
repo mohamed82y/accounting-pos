@@ -95,7 +95,7 @@ require('./routes/catalog')(app, auth);
 require('./routes/sales')(app, auth);
 require('./routes/finance')(app, auth);
 require('./routes/admin')(app, auth);
-require('./routes/cash')(app, auth); require('./routes/accounting')(app, auth); require('./routes/stockdocs')(app, auth);
+require('./routes/cash')(app, auth); require('./routes/accounting')(app, auth); require('./routes/stockdocs')(app, auth); require('./routes/quotes')(app, auth); require('./routes/preturns')(app, auth);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'غير موجود' }));
 app.use(express.static(path.join(__dirname, 'public')));

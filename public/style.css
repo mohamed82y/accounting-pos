@@ -370,3 +370,5 @@ body.posmode[data-bg=light] .btn.sec{background:#e2e8f0;color:#0f172a}
 .inv{grid-template-columns:minmax(0,1fr) 380px!important}.inv-main{min-width:0}.inv-main .tablewrap{overflow-x:auto}.inv input,.inv select{max-width:100%}
 .inv-main .tablewrap input{padding:6px 8px}
 .inv-main td input[type=date]{width:128px;font-size:12px}.inv-main th,.inv-main td{padding-inline:6px}
+.inv-pay.pr3{grid-template-columns:repeat(3,1fr)!important}.inv-pay.pr3 .paybtn{font-size:11px;text-align:center}
+.paybtn.pb-rcredit{color:#ef4444}.paybtn.pb-rcash{color:#16a34a}.paybtn.pb-rbank{color:#a855f7}.paybtn.pb-rcredit.on{border-color:#ef4444}.paybtn.pb-rcash.on{border-color:#16a34a}.paybtn.pb-rbank.on{border-color:#a855f7}
