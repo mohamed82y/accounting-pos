@@ -331,3 +331,10 @@ body.posmode[data-bg=light] .btn.sec{background:#e2e8f0;color:#0f172a}
 .sw input:checked+i{background:#16a34a}.sw input:checked+i:after{inset-inline-start:23px}
 .sw input:focus-visible+i{outline:2px solid #2563eb;outline-offset:2px}
 .panel>h3 svg{width:18px;height:18px;vertical-align:-3px;margin-inline-end:6px;opacity:.75}
+
+/* payment buttons: compact row of 4 like the reference */
+.paybtns{grid-template-columns:repeat(4,1fr)!important}
+.paybtn{padding:9px 2px;font-size:11.5px}
+.paybtn.pb-cash{color:#22c55e}.paybtn.pb-card{color:#3b82f6}.paybtn.pb-mixed{color:#f59e0b}.paybtn.pb-transfer{color:#a855f7}
+.paybtn.on{background:rgba(255,255,255,.04)}
+.paybtn.pb-cash.on{border-color:#22c55e}.paybtn.pb-card.on{border-color:#3b82f6}.paybtn.pb-mixed.on{border-color:#f59e0b}.paybtn.pb-transfer.on{border-color:#a855f7}

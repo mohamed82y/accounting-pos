@@ -115,12 +115,13 @@ pages.pos = async function (el) {
         <select id="cust"><option value="">زبون نقدي</option>${customers.map(c => `<option value="${c.id}">${esc(c.name)}${c.debt > 0 ? ' (دين ' + money(c.debt) + ')' : ''}</option>`).join('')}</select></div>
       <div class="row"><div class="field"><label>خصم (${esc(cur())})</label><input id="disc" type="number" min="0" step="0.01" value="0"></div>
       <div class="field"><label>عملة الدفع</label><select id="paycur"><option value="">${esc(cur())}</option>${currencies.map(c => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.name)}</option>`).join('')}</select></div></div>
-      <div class="field paywrap"><label>طريقة الدفع</label><div class="paybtns" id="paybtns">${Object.entries(PAY_METHODS).map(([k, v], i) => `<button type="button" class="paybtn ${i ? '' : 'on'}" data-m="${k}"><span class="pi pi-${k}"></span>${v}</button>`).join('')}</div><select id="paymethod" class="hidden">${Object.entries(PAY_METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div class="field paywrap"><label>طريقة الدفع</label><div class="paybtns" id="paybtns">${[['cash', 'كاش', 'cash'], ['card', 'فيزا', 'card'], ['mixed', 'كاش + فيزا', 'mixed'], ['transfer', 'تحويل', 'bank_app']].map(([k, v, ic], i) => `<button type="button" class="paybtn pb-${k} ${i ? '' : 'on'}" data-m="${k}"><span class="pi pi-${ic}"></span>${v}</button>`).join('')}</div>
+      <div class="field hidden" id="xferrow"><label>نوع التحويل</label><select id="xfer"><option value="bank_app">${PAY_METHODS.bank_app}</option><option value="wallet">${PAY_METHODS.wallet}</option><option value="paypal">${PAY_METHODS.paypal}</option></select></div><select id="paymethod" class="hidden">${Object.entries(PAY_METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
       <div class="row hidden" id="mixrow"><div class="field"><label>كاش</label><input id="mixcash" type="number" min="0" step="0.01"></div><div class="field"><label>فيزا</label><input id="mixcard" type="number" min="0" step="0.01"></div></div>
       <div class="field hidden" id="refrow"><label>رقم الحوالة / رقم العملية (اختياري)</label><input id="payref" maxlength="80"></div>
       <div class="field"><label id="paidlbl">المدفوع (اتركه فارغاً للدفع الكامل)</label><input id="paid" type="number" min="0" step="0.01"></div>
       <div class="totals" id="tot"></div>
-      <button class="btn ok" id="pay" style="width:100%;margin-top:10px;padding:12px">إتمام البيع</button><button class="btn sec" id="hold" type="button" style="width:100%;margin-top:8px">تعليق الفاتورة</button>
+      <button class="btn ok" id="pay" style="width:100%;margin-top:10px;padding:12px">حفظ وطباعة</button><div class="row" style="margin-top:8px"><button class="btn sec" id="payonly" type="button">حفظ فقط</button><button class="btn sec" id="hold" type="button">تعليق الفاتورة</button></div>
     </div></div></div>`;
 
   const allowNeg = () => state.settings.allow_negative_stock === '1';
@@ -216,11 +217,15 @@ pages.pos = async function (el) {
   }
 
   $('#grid').onclick = e => { const c = e.target.closest('.pcard'); if (c) addProduct(byId.get(Number(c.dataset.id))); };
+  const XF = ['bank_app', 'wallet', 'paypal'];
   const setPM = v => {
-    $('#paymethod').value = v; document.querySelectorAll('#paybtns .paybtn').forEach(b => b.classList.toggle('on', b.dataset.m === v));
+    const g = XF.includes(v) ? 'transfer' : v; if (g === 'transfer') { if (!XF.includes(v)) v = $('#xfer').value; $('#xfer').value = v; }
+    $('#paymethod').value = v; document.querySelectorAll('#paybtns .paybtn').forEach(b => b.classList.toggle('on', b.dataset.m === g));
+    $('#xferrow').classList.toggle('hidden', g !== 'transfer');
     $('#mixrow').classList.toggle('hidden', v !== 'mixed'); $('#refrow').classList.toggle('hidden', v === 'cash');
     $('#paid').closest('.field').classList.toggle('hidden', v === 'mixed'); if (v === 'mixed') syncMix(); else if (!$('#paid').value) calc();
   };
+  $('#xfer').onchange = () => setPM($('#xfer').value);
   const syncMix = () => { const c = Number($('#mixcash').value) || 0, d = Number($('#mixcard').value) || 0; $('#paid').value = c + d > 0 ? String(Math.round((c + d) * 100) / 100) : ''; calc(); };
   $('#mixcash').oninput = $('#mixcard').oninput = syncMix;
   document.querySelector('.modes').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); };
@@ -288,7 +293,10 @@ pages.pos = async function (el) {
   for (const id of ['#disc', '#paid']) $(id).oninput = calc;
   $('#paycur').onchange = () => { $('#paid').value = ''; calc(); };
 
+  let noPrint = false;
+  $('#payonly').onclick = () => { noPrint = true; $('#pay').click(); };
   $('#pay').onclick = guard(async () => {
+    const np = noPrint; noPrint = false;
     if (!cart.length) throw new Error('السلة فارغة');
     const t = calc(), custId = $('#cust').value || null;
     if (t.debt > 0.001 && !custId) throw new Error('البيع بالدين يتطلب اختيار عميل');
@@ -310,7 +318,7 @@ pages.pos = async function (el) {
       for (const l of cart) { const p = byId.get(l.pid); if (p) p.qty = Math.round((p.qty - l.qty * l.factor) * 1000) / 1000; }
       lsSet('pos_cache', { products, customers, currencies, time: nowLocal() });
       cart.length = 0; updateBanner(); toast('تم حفظ الفاتورة على الجهاز وستُرسل عند عودة الاتصال');
-      showReceipt(preview); drawGrid(); drawCart();
+      if (!np) showReceipt(preview); drawGrid(); drawCart();
     };
     if (offlineMode || state.offline) return queueIt();
     let r;
@@ -318,7 +326,7 @@ pages.pos = async function (el) {
     catch (e) { if (e.offline) return queueIt(); throw e; }
     cart.length = 0; setPM('cash'); $('#mixcash').value = $('#mixcard').value = $('#payref').value = ''; $('#paid').value = ''; $('#disc').value = '0';
     toast('تم البيع بنجاح');
-    showReceiptById(r.id);
+    if (!np) showReceiptById(r.id);
     pages.pos(el); // refresh stock & balances
   });
   setMode(mode); drawHoldN(); drawGrid(); drawCart();
