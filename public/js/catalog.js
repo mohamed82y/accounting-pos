@@ -23,6 +23,9 @@ pages.products = async function (el) {
     <div class="field"><label>رمز الميزان (PLU) — اختياري</label><input name="plu" value="${esc(p.plu)}" placeholder="مثال 00012"></div></div>
     <div class="row"><div class="field"><label>سعر التكلفة (للوحدة الأساسية)</label><input name="cost" type="number" step="0.0001" min="0" value="${p.cost ?? 0}"></div>
     <div class="field"><label>سعر البيع (للوحدة الأساسية)</label><input name="price" type="number" step="0.01" min="0" value="${p.price ?? 0}"></div></div>
+    <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div class="field"><label>سعر الجملة</label><input name="price_wholesale" type="number" step="0.01" min="0" value="${p.price_wholesale ?? 0}"></div>
+    <div class="field"><label>السعر A</label><input name="price_a" type="number" step="0.01" min="0" value="${p.price_a ?? 0}"></div>
+    <div class="field"><label>السعر B</label><input name="price_b" type="number" step="0.01" min="0" value="${p.price_b ?? 0}"></div></div>
     <div class="row"><div class="field"><label>الكمية في هذا الفرع</label><input name="qty" type="number" step="any" min="0" value="${p.qty ?? 0}" ${p.track_serial ? 'disabled' : ''}></div>
     <div class="field"><label>حد التنبيه</label><input name="min_qty" type="number" step="any" min="0" value="${p.min_qty ?? state.settings.low_stock_default ?? 5}"></div></div>
     <div class="field"><label>تاريخ الانتهاء (اختياري)</label><input name="expiry_date" type="date" value="${esc(p.expiry_date || '')}"></div>

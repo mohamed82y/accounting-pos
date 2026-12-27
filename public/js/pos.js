@@ -113,7 +113,8 @@ pages.pos = async function (el) {
       <div id="cart"></div>
       <div class="field" style="margin-top:12px"><label>العميل</label>
         <select id="cust"><option value="">زبون نقدي</option>${customers.map(c => `<option value="${c.id}">${esc(c.name)}${c.debt > 0 ? ' (دين ' + money(c.debt) + ')' : ''}</option>`).join('')}</select></div>
-      <div class="row"><div class="field"><label>خصم <select id="disctype" style="width:auto;padding:1px 4px;font-size:12px"><option value="amt">${esc(cur())}</option><option value="pct">%</option></select></label><input id="disc" type="number" min="0" step="0.01" value="0"></div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div class="field"><label>خصم <select id="disctype" style="width:auto;padding:1px 4px;font-size:12px"><option value="amt">${esc(cur())}</option><option value="pct">%</option></select></label><input id="disc" type="number" min="0" step="0.01" value="0"></div>
+      <div class="field"><label>نوع التسعير</label><select id="tier"><option value="price">أساسي</option><option value="price_wholesale">جملة</option><option value="price_a">سعر A</option><option value="price_b">سعر B</option></select></div>
       <div class="field"><label>عملة الدفع</label><select id="paycur"><option value="">${esc(cur())}</option>${currencies.map(c => `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(c.name)}</option>`).join('')}</select></div></div>
       <div class="field paywrap"><label>طريقة الدفع</label><div class="paybtns" id="paybtns">${[['cash', 'كاش', 'cash'], ['card', 'فيزا', 'card'], ['mixed', 'كاش + فيزا', 'mixed'], ['transfer', 'تحويل', 'bank_app']].map(([k, v, ic], i) => `<button type="button" class="paybtn pb-${k} ${i ? '' : 'on'}" data-m="${k}"><span class="pi pi-${ic}"></span>${v}</button>`).join('')}</div>
       <div class="field hidden" id="xferrow"><label>نوع التحويل</label><select id="xfer"><option value="bank_app">${PAY_METHODS.bank_app}</option><option value="wallet">${PAY_METHODS.wallet}</option><option value="paypal">${PAY_METHODS.paypal}</option></select></div><select id="paymethod" class="hidden">${Object.entries(PAY_METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
@@ -147,7 +148,9 @@ pages.pos = async function (el) {
   const getHold = () => lsGet('pos_hold', []);
   const drawHoldN = () => { $('#holdn').textContent = getHold().length; };
   const usedBase = (pid, except) => cart.reduce((a, l) => a + (l.pid === pid && l !== except ? l.qty * l.factor : 0), 0);
-  const unitsOf = p => [{ name: p.base_unit, factor: 1, price: p.price }, ...p.units];
+  let tier = 'price';
+  const tierPrice = p => (tier !== 'price' && Number(p[tier]) > 0) ? Number(p[tier]) : p.price;
+  const unitsOf = p => [{ name: p.base_unit, factor: 1, price: tierPrice(p) }, ...p.units];
   const drawGrid = () => {
     const q = mode === 'name' ? $('#q').value.trim().toLowerCase() : '';
     const groups = [...new Set(products.map(p => p.category).filter(Boolean))].sort();
@@ -308,6 +311,7 @@ pages.pos = async function (el) {
   };
   for (const id of ['#disc', '#paid']) $(id).oninput = calc;
   $('#disctype').onchange = calc;
+  $('#tier').onchange = e => { tier = e.target.value; for (const l of cart) { const p = l.custom ? null : byId.get(l.pid); if (p && l.unit === p.base_unit) l.price = tierPrice(p); } drawCart(); };
   $('#clear').onclick = () => { if (!cart.length) return; cart.length = 0; $('#disc').value = '0'; drawCart(); };
   $('#paycur').onchange = () => { $('#paid').value = ''; calc(); };
 

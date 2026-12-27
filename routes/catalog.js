@@ -2,7 +2,7 @@
 const L = require('../lib');
 const { db, wrap, bad, tx, need, round2, r3, getStock, setStock, addStock, serialLog, customerDebts, supplierBalances } = L;
 
-const PCOLS = 'p.id,p.name,p.category,p.barcode,p.plu,p.price,p.cost,p.min_qty,p.expiry_date,p.track_serial,p.base_unit';
+const PCOLS = 'p.id,p.name,p.category,p.barcode,p.plu,p.price,p.cost,p.min_qty,p.expiry_date,p.track_serial,p.base_unit,p.price_wholesale,p.price_a,p.price_b';
 
 function attachUnits(rows) {
   const units = db.prepare('SELECT product_id,name,factor,price,barcode FROM product_units ORDER BY factor').all();
@@ -44,7 +44,7 @@ function cleanBody(b, id) {
     if (hit) throw bad(`رمز الميزان ${plu} مستخدم للمنتج: ${hit.name}`);
   }
   return {
-    name, category: String(b.category || ''), barcode, plu, price: num(b.price), cost: num(b.cost),
+    name, category: String(b.category || ''), barcode, plu, price: num(b.price), cost: num(b.cost), pw: num(b.price_wholesale), pa: num(b.price_a), pb: num(b.price_b),
     min_qty: num(b.min_qty, 5), expiry: b.expiry_date || null, track, base_unit, units,
     qty: b.qty === undefined || b.qty === '' ? null : num(b.qty),
   };
@@ -93,8 +93,8 @@ module.exports = (app, auth) => {
   app.post('/api/products', auth, need('products.edit'), wrap((req, res) => {
     const b = cleanBody(req.body);
     const id = tx(() => {
-      const r = db.prepare('INSERT INTO products(name,category,barcode,plu,price,cost,qty,min_qty,expiry_date,track_serial,base_unit) VALUES(?,?,?,?,?,?,0,?,?,?,?)')
-        .run(b.name, b.category, b.barcode, b.plu, b.price, b.cost, b.min_qty, b.expiry, b.track, b.base_unit);
+      const r = db.prepare('INSERT INTO products(name,category,barcode,plu,price,cost,qty,min_qty,expiry_date,track_serial,base_unit,price_wholesale,price_a,price_b) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?,?)')
+        .run(b.name, b.category, b.barcode, b.plu, b.price, b.cost, b.min_qty, b.expiry, b.track, b.base_unit, b.pw, b.pa, b.pb);
       const pid = Number(r.lastInsertRowid);
       if (b.category) db.prepare('INSERT OR IGNORE INTO product_groups(name) VALUES(?)').run(b.category);
       writeUnits(pid, b.units);
@@ -114,8 +114,8 @@ module.exports = (app, auth) => {
         throw bad('لا يمكن تغيير تتبع السيريال لمنتج له مخزون أو سيريالات');
     }
     tx(() => {
-      db.prepare('UPDATE products SET name=?,category=?,barcode=?,plu=?,price=?,cost=?,min_qty=?,expiry_date=?,track_serial=?,base_unit=? WHERE id=?')
-        .run(b.name, b.category, b.barcode, b.plu, b.price, b.cost, b.min_qty, b.expiry, b.track, b.base_unit, id);
+      db.prepare('UPDATE products SET name=?,category=?,barcode=?,plu=?,price=?,cost=?,min_qty=?,expiry_date=?,track_serial=?,base_unit=?,price_wholesale=?,price_a=?,price_b=? WHERE id=?')
+        .run(b.name, b.category, b.barcode, b.plu, b.price, b.cost, b.min_qty, b.expiry, b.track, b.base_unit, b.pw, b.pa, b.pb, id);
       if (b.category) db.prepare('INSERT OR IGNORE INTO product_groups(name) VALUES(?)').run(b.category);
       writeUnits(id, b.units);
       if (!b.track && b.qty !== null) setStock(id, req.branchId, b.qty);

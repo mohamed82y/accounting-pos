@@ -57,6 +57,7 @@ addColumn('users', 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('products', 'plu', "TEXT DEFAULT ''");
 addColumn('products', 'track_serial', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('products', 'base_unit', "TEXT NOT NULL DEFAULT 'قطعة'");
+for (const c of ['price_wholesale', 'price_a', 'price_b']) addColumn('products', c, 'REAL NOT NULL DEFAULT 0');
 for (const t of ['sales', 'purchases', 'expenses', 'returns']) addColumn(t, 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('sales', 'client_uid', 'TEXT');
 addColumn('sales', 'pay_currency', "TEXT DEFAULT ''");

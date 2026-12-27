@@ -60,7 +60,7 @@ pages.rcashier = async function (el) {
 
 pages.ritems = async function (el) {
   let first = true;
-  await repShell(el, 'حركة الأصناف', rFrom() + '<div><label>الصنف</label><select id="prod"><option value="0">كل الأصناف</option></select></div><div><label>نوع الحركة</label><select id="kind"><option value="">الكل</option><option value="sale">بيع</option><option value="purchase">شراء</option><option value="return">مرتجع</option><option value="transfer">تحويل</option></select></div>', async out => {
+  await repShell(el, 'حركة الأصناف', rFrom() + '<div><label>الصنف</label><select id="prod"><option value="0">كل الأصناف</option></select></div><div><label>نوع الحركة</label><select id="kind"><option value="">الكل</option><option value="sale">بيع</option><option value="purchase">شراء</option><option value="return">مرتجع</option><option value="transfer">تحويل</option><option value="voucher">سندات مخزون</option></select></div>', async out => {
     const d = await api(`/rep/items?${rQs()}&product=${$('#prod').value}&kind=${$('#kind').value}`);
     if (first) { $('#prod').insertAdjacentHTML('beforeend', d.products.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')); first = false; }
     out.innerHTML = `<div class="stats">${bigCard('g-green', num(d.incoming), 'إجمالي الوارد', 'down')}${bigCard('g-rose', num(d.outgoing), 'إجمالي الصادر', 'up')}${bigCard('g-blue', num(d.count), 'عدد الحركات', 'book')}</div>`

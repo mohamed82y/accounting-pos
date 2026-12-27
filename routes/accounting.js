@@ -3,7 +3,7 @@
 const { db, wrap, need, round2, customerDebts, supplierBalances } = require('../lib');
 const isDate = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) && !isNaN(Date.parse(s));
 const A = { cash: 'الصندوق', bank: 'البنك / المحفظة', ar: 'العملاء (ذمم مدينة)', ap: 'الموردون (ذمم دائنة)', inv: 'المخزون', sales: 'المبيعات', cogs: 'تكلفة البضاعة المباعة',
-  exp: 'المصروفات', disc_all: 'خصم مسموح به', disc_earn: 'خصم مكتسب', sret: 'مردودات المبيعات', cap: 'رأس المال / إيداعات', draw: 'مسحوبات' };
+  exp: 'المصروفات', disc_all: 'خصم مسموح به', disc_earn: 'خصم مكتسب', sret: 'مردودات المبيعات', adj: 'تسويات المخزون', cap: 'رأس المال / إيداعات', draw: 'مسحوبات' };
 
 function journal(branch) {
   const E = [];
@@ -37,6 +37,18 @@ function journal(branch) {
     const k = { deposit: 'إيداع', withdraw: 'سحب', transfer: 'تحويل' }[o.kind];
     const pairs = o.kind === 'deposit' ? [[o.to_acct, o.amount, 0], ['cap', 0, o.amount]] : o.kind === 'withdraw' ? [['draw', o.amount, 0], [o.from_acct, 0, o.amount]] : [[o.to_acct, o.amount, 0], [o.from_acct, 0, o.amount]];
     add(o.created_at, k, '#' + o.id, o.reason, pairs);
+  }
+  for (const v of db.prepare('SELECT * FROM stock_vouchers WHERE branch_id=?').all(branch)) {
+    const val = round2(db.prepare('SELECT COALESCE(SUM(qty*cost),0) x FROM stock_voucher_items WHERE voucher_id=?').get(v.id).x);
+    const lab = { in: 'سند إدخال', out: 'سند إخراج', adjust: 'تسوية جرد' }[v.kind];
+    add(v.created_at, lab, '#' + v.id, v.note, val >= 0 ? [['inv', val, 0], ['adj', 0, val]] : [['adj', -val, 0], ['inv', 0, -val]]);
+  }
+  // stock that was entered directly (opening quantities, product edits, cost changes) has no document: balance it so the ledger matches the real stock value
+  {
+    const ledger = round2(E.reduce((a, e) => a + e.lines.reduce((x, l) => x + (l.acct === 'inv' ? l.dr - l.cr : 0), 0), 0));
+    const real = round2(db.prepare('SELECT COALESCE(SUM(MAX(st.qty,0)*p.cost),0) v FROM stock st JOIN products p ON p.id=st.product_id WHERE p.active=1 AND st.branch_id=?').get(branch).v);
+    const diff = round2(real - ledger);
+    if (Math.abs(diff) > 0.004) add('1970-01-01 00:00:00', 'رصيد افتتاحي', '—', 'مخزون مُدخل مباشرة / تسوية تكلفة', diff > 0 ? [['inv', diff, 0], ['cap', 0, diff]] : [['cap', -diff, 0], ['inv', 0, -diff]]);
   }
   E.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   E.forEach((e, i) => { e.no = i + 1; });
@@ -112,6 +124,8 @@ module.exports = (app, auth) => {
     if (ok('sale')) for (const r of q(`SELECT i.name,i.product_id pid,s.created_at at,i.qty*i.factor qty,'#'||s.id ref FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE s.branch_id=? AND (?=0 OR i.product_id=?) AND date(s.created_at)>=? AND date(s.created_at)<=?`, b, pid, pid, from, to)) rows.push({ ...r, type: 'بيع', sign: -1 });
     if (ok('purchase')) for (const r of q(`SELECT i.name,i.product_id pid,p.created_at at,i.qty,'#'||p.id ref FROM purchase_items i JOIN purchases p ON p.id=i.purchase_id WHERE p.branch_id=? AND (?=0 OR i.product_id=?) AND date(p.created_at)>=? AND date(p.created_at)<=?`, b, pid, pid, from, to)) rows.push({ ...r, type: 'شراء', sign: 1 });
     if (ok('return')) for (const r of q(`SELECT i.name,i.product_id pid,r.created_at at,i.qty,'#'||r.id ref FROM return_items i JOIN returns r ON r.id=i.return_id WHERE r.branch_id=? AND (?=0 OR i.product_id=?) AND date(r.created_at)>=? AND date(r.created_at)<=?`, b, pid, pid, from, to)) rows.push({ ...r, type: 'مرتجع', sign: 1 });
+    if (ok('voucher')) for (const r of q(`SELECT i.name,i.product_id pid,v.created_at at,i.qty,'#'||v.id ref,v.kind FROM stock_voucher_items i JOIN stock_vouchers v ON v.id=i.voucher_id WHERE v.branch_id=? AND (?=0 OR i.product_id=?) AND date(v.created_at)>=? AND date(v.created_at)<=?`, b, pid, pid, from, to))
+      rows.push({ name: r.name, pid: r.pid, at: r.at, qty: Math.abs(r.qty), ref: r.ref, type: { in: 'سند إدخال', out: 'سند إخراج', adjust: 'تسوية جرد' }[r.kind], sign: r.qty >= 0 ? 1 : -1 });
     if (ok('transfer')) {
       for (const r of q(`SELECT i.name,i.product_id pid,t.created_at at,i.qty,'#'||t.id ref,t.from_branch fb,t.to_branch tb FROM transfer_items i JOIN stock_transfers t ON t.id=i.transfer_id WHERE (t.from_branch=? OR t.to_branch=?) AND (?=0 OR i.product_id=?) AND date(t.created_at)>=? AND date(t.created_at)<=?`, b, b, pid, pid, from, to))
         rows.push({ name: r.name, pid: r.pid, at: r.at, qty: r.qty, ref: r.ref, type: r.fb === b ? 'تحويل صادر' : 'تحويل وارد', sign: r.fb === b ? -1 : 1 });
