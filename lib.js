@@ -51,7 +51,9 @@ addColumn('users', 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('products', 'plu', "TEXT DEFAULT ''");
 addColumn('products', 'track_serial', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('products', 'base_unit', "TEXT NOT NULL DEFAULT 'قطعة'");
-addColumn('sales', 'tax', 'REAL NOT NULL DEFAULT 0'); addColumn('customers', 'credit_limit', 'REAL NOT NULL DEFAULT 0');
+addColumn('purchases', 'discount', 'REAL NOT NULL DEFAULT 0'); addColumn('purchases', 'pay_method', "TEXT NOT NULL DEFAULT 'cash'"); addColumn('purchases', 'pay_ref', "TEXT DEFAULT ''");
+addColumn('purchases', 'cash_paid', 'REAL NOT NULL DEFAULT 0'); addColumn('purchases', 'note', "TEXT DEFAULT ''"); addColumn('sale_items', 'line_disc', 'REAL NOT NULL DEFAULT 0'); addColumn('purchase_items', 'line_disc', 'REAL NOT NULL DEFAULT 0'); addColumn('purchase_items', 'expiry_date', 'TEXT');
+addColumn('sales', 'note', "TEXT DEFAULT ''"); addColumn('sales', 'tax', 'REAL NOT NULL DEFAULT 0'); addColumn('customers', 'credit_limit', 'REAL NOT NULL DEFAULT 0');
 for (const c of ['price_wholesale', 'price_a', 'price_b']) addColumn('products', c, 'REAL NOT NULL DEFAULT 0');
 for (const t of ['sales', 'purchases', 'expenses', 'returns']) addColumn(t, 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('sales', 'client_uid', 'TEXT');
@@ -69,7 +71,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS cash_ops(
 if (!db.prepare("SELECT 1 FROM settings WHERE key='cash_paid_migrated'").get()) {
   db.exec("UPDATE sales SET cash_paid=paid WHERE pay_method='cash'");
   db.prepare("INSERT INTO settings(key,value) VALUES('cash_paid_migrated','1')").run();
+}if (!db.prepare("SELECT 1 FROM settings WHERE key='purch_cash_migrated'").get()) {
+  db.prepare("UPDATE purchases SET cash_paid=paid").run(); // before this version every purchase payment was treated as cash
+  db.prepare("INSERT INTO settings(key,value) VALUES('purch_cash_migrated','1')").run();
 }
+
 addColumn('sales', 'offline', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('sale_items', 'unit', "TEXT DEFAULT ''");
 addColumn('sale_items', 'factor', 'REAL NOT NULL DEFAULT 1');

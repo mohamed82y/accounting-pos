@@ -135,6 +135,8 @@ const ROUTES = [
   ['pos', 'نقطة البيع', 'cart', 'pos'],
   ['products', 'المنتجات', 'box', 'products.view'],
   ['customers', 'العملاء', 'users', 'customers'],
+  ['newsale', 'فاتورة بيع جديدة', 'receipt', 'invoices'],
+  ['newpurchase', 'فاتورة شراء جديدة', 'truck', 'purchases'],
   ['invoices', 'الفواتير والمرتجعات', 'receipt', 'invoices'],
   ['debts', 'الديون', 'wallet', 'debts'],
   ['purchases', 'المشتريات', 'truck', 'purchases'],
@@ -167,8 +169,8 @@ const ROUTES = [
   ['audit', 'سجل الرقابة', 'log', '*'],
 ];
 const NAV_GROUPS = [
-  { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['invoices', 'customers', 'debts'] },
-  { key: 'purchases', label: 'المشتريات', icon: 'cart', cls: 'c-buy', items: ['purchases', 'suppliers'] },
+  { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['newsale', 'invoices', 'customers', 'debts'] },
+  { key: 'purchases', label: 'المشتريات', icon: 'cart', cls: 'c-buy', items: ['newpurchase', 'purchases', 'suppliers'] },
   { key: 'stock', label: 'الأصناف والمخزون', icon: 'box', cls: 'c-stock', items: ['products', 'categories', 'stkvouchers', 'stkadj', 'stkin', 'stkout', 'serials', 'transfers'] },
   { key: 'cash', label: 'الصندوق', icon: 'wallet', cls: 'c-cash', items: ['cashbook', 'rcpt', 'vpay', 'dcust', 'dsupp', 'cashops'] },
   { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports', 'rprofit', 'rcashier', 'ritems', 'rdues', 'rinv'] },

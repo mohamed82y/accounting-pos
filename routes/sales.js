@@ -44,6 +44,8 @@ module.exports = (app, auth) => {
         const { factor, uname, uprice } = resolveUnit(p, it.unit);
         let price = uprice;
         if (it.price != null && it.price !== '') { price = Number(it.price); if (!(price >= 0)) throw bad('سعر غير صحيح'); }
+        const ld = Math.min(Math.max(Number(it.discount) || 0, 0), price * qty);
+        if (ld > 0) price = (price * qty - ld) / qty; // line discount is folded into the unit price so profit and journal stay consistent
         let serialIds = null;
         if (p.track_serial) {
           if (offline) throw bad(`المنتج ${p.name} يتطلب رقم سيريال ولا يُباع بدون اتصال`);
@@ -61,7 +63,7 @@ module.exports = (app, auth) => {
         const base = r3(qty * factor);
         needBase.set(p.id, r3((needBase.get(p.id) || 0) + base));
         subtotal += price * qty;
-        lines.push({ p, qty, factor, uname, price, serialIds, base });
+        lines.push({ p, qty, factor, uname, price, serialIds, base, ld });
       }
       if (!offline && getSettings().allow_negative_stock !== '1') for (const [pid, n] of needBase) {
         const have = getStock(pid, branch);
@@ -90,6 +92,7 @@ module.exports = (app, auth) => {
       let created = null;
       if (offline && typeof b.created_at === 'string' && /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?/.test(b.created_at))
         created = b.created_at.replace('T', ' ').slice(0, 19);
+      else if (!offline && /^\d{4}-\d\d-\d\d$/.test(String(b.date || '')) && !isNaN(Date.parse(b.date))) created = b.date + ' ' + new Date().toTimeString().slice(0, 8);
       const r = db.prepare(
         `INSERT INTO sales(customer_id,user_id,subtotal,discount,total,paid,branch_id,client_uid,pay_currency,pay_rate,pay_foreign,offline,pay_method,created_at)
          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,datetime('now','localtime')))`
@@ -97,10 +100,10 @@ module.exports = (app, auth) => {
       const sid = Number(r.lastInsertRowid);
       { const pm = PAY_METHODS.includes(b.pay_method) ? b.pay_method : 'cash';
         const cp = pm === 'cash' ? paidAmt : pm === 'mixed' ? round2(Math.min(Math.max(Number(b.cash_part) || 0, 0), paidAmt)) : 0;
-        db.prepare('UPDATE sales SET cash_paid=?, pay_ref=?, tax=? WHERE id=?').run(cp, String(b.pay_ref || '').slice(0, 80), tax, sid); }
+        db.prepare('UPDATE sales SET cash_paid=?, pay_ref=?, tax=?, note=? WHERE id=?').run(cp, String(b.pay_ref || '').slice(0, 80), tax, String(b.note || '').slice(0, 200), sid); }
       for (const l of lines) {
-        const ir = db.prepare('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost,unit,factor) VALUES(?,?,?,?,?,?,?,?)')
-          .run(sid, l.p.id, l.p.name, l.qty, l.price, l.p.cost * l.factor, l.uname, l.factor);
+        const ir = db.prepare('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost,unit,factor,line_disc) VALUES(?,?,?,?,?,?,?,?,?)')
+          .run(sid, l.p.id, l.p.name, l.qty, l.price, l.p.cost * l.factor, l.uname, l.factor, round2(l.ld || 0));
         const itemId = Number(ir.lastInsertRowid);
         if (!l.custom) addStock(l.p.id, branch, -l.base);
         for (const sidn of l.serialIds || []) {
@@ -210,7 +213,7 @@ module.exports = (app, auth) => {
 
   // ---------- purchases ----------
   app.post('/api/purchases', auth, need('purchases'), wrap((req, res) => {
-    const { supplier_id, items, paid } = req.body || {};
+    const { supplier_id, items, paid } = req.body || {}; const pb = req.body || {};
     if (!Array.isArray(items) || !items.length) throw bad('أضف أصنافاً للفاتورة');
     const branch = req.branchId;
     const out = tx(() => {
@@ -229,15 +232,24 @@ module.exports = (app, auth) => {
           if (serials.length !== qty) throw bad(`أدخل ${qty} رقم سيريال مختلف للمنتج ${p.name}`);
           for (const s of serials) if (db.prepare('SELECT 1 FROM serials WHERE product_id=? AND serial=?').get(p.id, s)) throw bad(`السيريال موجود مسبقاً: ${s}`);
         }
-        total += qty * cost;
-        return { p, qty, cost, factor, uname, serials };
+        const ld = Math.min(Math.max(Number(it.discount) || 0, 0), qty * cost);
+        const ecost = ld > 0 ? (qty * cost - ld) / qty : cost;
+        const exp = /^\d{4}-\d\d-\d\d$/.test(String(it.expiry_date || '')) ? it.expiry_date : null;
+        total += qty * ecost;
+        return { p, qty, cost: ecost, factor, uname, serials, ld, exp };
       });
-      total = round2(total);
+      const idisc = round2(Math.min(Math.max(Number(pb.discount) || 0, 0), round2(total)));
+      total = round2(total - idisc);
       const paidAmt = paid == null || paid === '' ? total : round2(Math.min(Math.max(Number(paid), 0), total));
-      const r = db.prepare('INSERT INTO purchases(supplier_id,user_id,total,paid,branch_id) VALUES(?,?,?,?,?)').run(supplier_id, req.user.id, total, paidAmt, branch);
+      const pm = PAY_METHODS.includes(pb.pay_method) ? pb.pay_method : 'cash';
+      const cp = pm === 'cash' ? paidAmt : pm === 'mixed' ? round2(Math.min(Math.max(Number(pb.cash_part) || 0, 0), paidAmt)) : 0;
+      const when = /^\d{4}-\d\d-\d\d$/.test(String(pb.date || '')) && !isNaN(Date.parse(pb.date)) ? pb.date + ' ' + new Date().toTimeString().slice(0, 8) : null;
+      const r = db.prepare("INSERT INTO purchases(supplier_id,user_id,total,paid,branch_id,discount,pay_method,pay_ref,cash_paid,note,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,COALESCE(?,datetime('now','localtime')))")
+        .run(supplier_id, req.user.id, total, paidAmt, branch, idisc, pm, String(pb.pay_ref || '').slice(0, 80), cp, String(pb.note || '').slice(0, 200), when);
       const pid = Number(r.lastInsertRowid);
       for (const l of lines) {
-        db.prepare('INSERT INTO purchase_items(purchase_id,product_id,name,qty,cost,unit,factor) VALUES(?,?,?,?,?,?,?)').run(pid, l.p.id, l.p.name, l.qty, l.cost, l.uname, l.factor);
+        db.prepare('INSERT INTO purchase_items(purchase_id,product_id,name,qty,cost,unit,factor,line_disc,expiry_date) VALUES(?,?,?,?,?,?,?,?,?)').run(pid, l.p.id, l.p.name, l.qty, l.cost, l.uname, l.factor, round2(l.ld || 0), l.exp);
+        if (l.exp) db.prepare('UPDATE products SET expiry_date=? WHERE id=? AND (expiry_date IS NULL OR expiry_date=\'\' OR expiry_date>?)').run(l.exp, l.p.id, l.exp);
         addStock(l.p.id, branch, l.qty * l.factor);
         db.prepare('UPDATE products SET cost=? WHERE id=?').run(Math.round((l.cost / l.factor) * 10000) / 10000, l.p.id);
         for (const s of l.serials || []) {

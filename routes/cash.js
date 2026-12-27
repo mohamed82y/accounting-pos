@@ -15,8 +15,10 @@ function movements(branch) {
     add(p.created_at, 'سند قبض', 'قبض #' + p.id, p.party, p.note, p.method === 'bank' ? 'bank' : 'cash', p.amount, 0);
   for (const r of db.prepare("SELECT r.id,r.created_at,r.cash_refund,r.sale_id,COALESCE(c.name,'زبون نقدي') party FROM returns r JOIN sales s ON s.id=r.sale_id LEFT JOIN customers c ON c.id=s.customer_id WHERE r.branch_id=? AND r.cash_refund>0").all(branch))
     add(r.created_at, 'مرتجع مبيعات', 'مرتجع #' + r.id, r.party, 'فاتورة #' + r.sale_id, 'cash', 0, r.cash_refund);
-  for (const p of db.prepare("SELECT p.id,p.created_at,p.paid,s.name party FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=? AND p.paid>0").all(branch))
-    add(p.created_at, 'مشتريات', 'شراء #' + p.id, p.party, '', 'cash', 0, p.paid);
+  for (const p of db.prepare("SELECT p.id,p.created_at,p.paid,p.cash_paid,s.name party FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.branch_id=? AND p.paid>0").all(branch)) {
+    if (p.cash_paid > 0) add(p.created_at, 'مشتريات', 'شراء #' + p.id, p.party, '', 'cash', 0, p.cash_paid);
+    if (p.paid - p.cash_paid > 0.0001) add(p.created_at, 'مشتريات', 'شراء #' + p.id, p.party, '', 'bank', 0, p.paid - p.cash_paid);
+  }
   for (const p of db.prepare("SELECT d.id,d.created_at,d.amount,d.note,d.method,s.name party FROM supplier_payments d JOIN suppliers s ON s.id=d.supplier_id WHERE d.branch_id=? AND d.method<>'discount'").all(branch))
     add(p.created_at, 'سند صرف', 'صرف #' + p.id, p.party, p.note, p.method === 'bank' ? 'bank' : 'cash', 0, p.amount);
   for (const e of db.prepare('SELECT id,created_at,amount,title,category FROM expenses WHERE branch_id=?').all(branch))
