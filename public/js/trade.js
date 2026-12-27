@@ -112,55 +112,6 @@ pages.debts = async function (el) {
   };
 };
 
-// ---------- cheques ----------
-pages.cheques = async function (el) {
-  const [customers, suppliers, currencies] = await Promise.all([api('/customers'), hasPerm('suppliers') ? api('/suppliers') : [], api('/currencies')]);
-  el.innerHTML = `<div class="toolbar"><div><label>النوع</label><select id="fd"><option value="">الكل</option><option value="in">وارد (من عميل)</option><option value="out">صادر (لمورد)</option></select></div>
-    <div><label>الحالة</label><select id="fs"><option value="pending">قيد الانتظار</option><option value="">الكل</option><option value="cashed">تم الصرف</option><option value="returned">مرتجع</option></select></div>
-    <span style="flex:1"></span><button class="btn" id="add">+ شيك جديد</button></div>
-    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>النوع</th><th>الرقم</th><th>البنك</th><th>الجهة</th><th>المبلغ</th><th>الاستحقاق</th><th>الحالة</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
-  const form = c => `<div class="row"><div class="field"><label>نوع الشيك</label><select name="direction"><option value="in" ${c.direction === 'in' ? 'selected' : ''}>وارد (استلمناه)</option><option value="out" ${c.direction === 'out' ? 'selected' : ''}>صادر (أعطيناه)</option></select></div>
-    <div class="field"><label>رقم الشيك</label><input name="number" value="${esc(c.number)}" required></div></div>
-    <div class="row"><div class="field"><label>البنك</label><input name="bank" value="${esc(c.bank)}"></div><div class="field"><label>الجهة</label><select name="party_type" id="pt"><option value="customer">عميل</option><option value="supplier">مورد</option><option value="other">أخرى</option></select></div></div>
-    <div class="field" id="pbox"></div>
-    <div class="row"><div class="field"><label>المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" value="${c.amount ?? ''}" required></div>
-    <div class="field"><label>العملة</label><select name="currency"><option value="">${esc(cur())}</option>${currencies.map(x => `<option value="${esc(x.code)}" ${x.code === c.currency ? 'selected' : ''}>${esc(x.code)}</option>`).join('')}</select></div></div>
-    <div class="field"><label>تاريخ الاستحقاق</label><input name="due_date" type="date" value="${esc(c.due_date || today())}" required></div>
-    <div class="field"><label>ملاحظة</label><input name="note" value="${esc(c.note)}"></div>`;
-  const wire = (bg, c) => {
-    const draw = () => {
-      const t = $('#pt', bg).value;
-      $('#pbox', bg).innerHTML = t === 'other' ? `<label>اسم الجهة</label><input name="party_name" value="${esc(c.party_name || '')}">`
-        : `<label>${t === 'customer' ? 'العميل' : 'المورد'}</label><select name="party_id">${partyOptions(t === 'customer' ? customers : suppliers)}</select>`;
-      const sel = $('[name=party_id]', bg); if (sel && c.party_id && c.party_type === t) sel.value = c.party_id;
-    };
-    $('#pt', bg).value = c.party_type || 'customer'; $('#pt', bg).onchange = draw; draw();
-  };
-  let list = [];
-  const draw = () => {
-    const t0 = today(), soon = new Date(Date.now() + 7 * 864e5).toLocaleDateString('sv');
-    $('#tb').innerHTML = list.length ? list.map(c => {
-      const st = c.status === 'cashed' ? '<span class="badge green">تم الصرف</span>' : c.status === 'returned' ? '<span class="badge red">مرتجع</span>'
-        : c.due_date < t0 ? '<span class="badge red">متأخر</span>' : c.due_date <= soon ? '<span class="badge amber">قريب الاستحقاق</span>' : '<span class="badge">قيد الانتظار</span>';
-      return `<tr><td>${c.id}</td><td>${c.direction === 'in' ? 'وارد' : 'صادر'}</td><td>${esc(c.number)}</td><td>${esc(c.bank)}</td><td>${esc(c.party_name)}</td>
-      <td>${num(c.amount)} ${esc(c.currency || cur())}</td><td>${esc(c.due_date)}</td><td>${st}${c.status === 'cashed' && c.applied ? `<br><small>سُدّد من الحساب: ${money(c.applied)}</small>` : ''}</td>
-      <td style="white-space:nowrap">${c.status === 'pending' ? `<button class="btn sm ok" data-c="${c.id}">صرف</button> <button class="btn sm sec" data-rt="${c.id}">مرتجع</button> <button class="btn sm sec" data-e="${c.id}">تعديل</button>` : ''}
-      ${isAdmin() && c.status === 'pending' ? ` <button class="btn sm danger" data-d="${c.id}">حذف</button>` : ''}</td></tr>`;
-    }).join('') : '<tr><td class="empty" colspan="9">لا توجد شيكات</td></tr>';
-  };
-  const load = guard(async () => { list = await api(`/cheques?status=${$('#fs').value}&direction=${$('#fd').value}`); draw(); });
-  $('#fs').onchange = load; $('#fd').onchange = load;
-  $('#add').onclick = () => { const c = {}; const bg = modal('شيك جديد', form(c), async d => { await api('/cheques', 'POST', d); toast('تمت الإضافة'); load(); }); wire(bg, c); };
-  $('#tb').onclick = guard(async e => {
-    const { c: cash, rt, e: ed, d: del } = e.target.dataset;
-    if (cash) confirmBox('تأكيد صرف الشيك؟ سيُخصم تلقائياً من دين العميل أو مستحق المورد إن وُجد.', async () => { const r = await api(`/cheques/${cash}/cash`, 'POST'); toast(r.applied ? `تم الصرف وسُدّد ${money(r.applied)} من الحساب` : 'تم الصرف'); load(); });
-    if (rt) confirmBox('تسجيل الشيك كمرتجع (لم يُصرف)؟', async () => { await api(`/cheques/${rt}/return`, 'POST'); toast('تم'); load(); });
-    if (del) confirmBox('حذف هذا الشيك؟', async () => { await api('/cheques/' + del, 'DELETE'); toast('تم الحذف'); load(); });
-    if (ed) { const c = list.find(x => x.id == ed); const bg = modal('تعديل شيك', form(c), async d => { await api('/cheques/' + ed, 'PUT', d); toast('تم الحفظ'); load(); }); wire(bg, c); }
-  });
-  await load();
-};
-
 // ---------- expenses ----------
 pages.expenses = async function (el) {
   el.innerHTML = `<div class="toolbar"><div><label>من</label><input type="date" id="from" value="${monthStart()}"></div>

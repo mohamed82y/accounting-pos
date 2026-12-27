@@ -37,12 +37,6 @@ CREATE TABLE IF NOT EXISTS serial_log(
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
 CREATE TABLE IF NOT EXISTS currencies(
   code TEXT PRIMARY KEY, name TEXT NOT NULL, symbol TEXT DEFAULT '', rate REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS cheques(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, direction TEXT NOT NULL, number TEXT NOT NULL, bank TEXT DEFAULT '',
-  party_type TEXT NOT NULL DEFAULT 'other', party_id INTEGER, party_name TEXT DEFAULT '',
-  amount REAL NOT NULL, currency TEXT DEFAULT '', due_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
-  note TEXT DEFAULT '', branch_id INTEGER NOT NULL DEFAULT 1, applied REAL DEFAULT 0, settled_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
 CREATE TABLE IF NOT EXISTS stock_transfers(
   id INTEGER PRIMARY KEY AUTOINCREMENT, from_branch INTEGER NOT NULL, to_branch INTEGER NOT NULL,
   user_id INTEGER, note TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
@@ -119,7 +113,7 @@ if (!db.prepare('SELECT 1 FROM users LIMIT 1').get())
 {
   const ins = db.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)');
   for (const [k, v] of Object.entries({
-    store_name: 'شباك ERP', currency: '₪', low_stock_default: '5', expiry_days: '30', receipt_footer: 'شكراً لزيارتكم',
+    store_name: 'حِسبة', currency: '₪', low_stock_default: '5', expiry_days: '30', receipt_footer: 'شكراً لزيارتكم',
     store_address: '', store_phone: '', receipt_paper: '80', phone_country_code: '970', scale_prefix: '20', scale_mode: 'weight', barcode_seq: '0', allow_negative_stock: '0', tax_enabled: '0', tax_rate: '16', enforce_credit: '0',
   })) ins.run(k, v);
 }
@@ -133,12 +127,17 @@ if (!db.prepare("SELECT 1 FROM settings WHERE key='rename_shubbak'").get()) {
   db.prepare("UPDATE settings SET value='شباك ERP' WHERE key='store_name' AND value='حلا السلطان'").run();
   db.prepare("INSERT INTO settings(key,value) VALUES('rename_shubbak','1')").run();
 }
+// one-time rebrand to «حِسبة» (a name the owner chose later is left alone)
+if (!db.prepare("SELECT 1 FROM settings WHERE key='rename_hisba'").get()) {
+  db.prepare("UPDATE settings SET value='حِسبة' WHERE key='store_name' AND value IN ('حلا السلطان','شباك ERP')").run();
+  db.prepare("INSERT INTO settings(key,value) VALUES('rename_hisba','1')").run();
+}
 const getSettings = () => Object.fromEntries(db.prepare('SELECT key,value FROM settings').all().map(r => [r.key, r.value]));
 
 // ---------- permissions (4 levels) ----------
 const ROLES = {
   admin: { label: 'مدير', perms: ['*'] },
-  accountant: { label: 'محاسب', perms: ['dashboard', 'products.view', 'customers', 'debts', 'invoices', 'returns', 'purchases', 'suppliers', 'expenses', 'cheques', 'reports', 'serials', 'cash'] },
+  accountant: { label: 'محاسب', perms: ['dashboard', 'products.view', 'customers', 'debts', 'invoices', 'returns', 'purchases', 'suppliers', 'expenses', 'reports', 'serials', 'cash'] },
   warehouse: { label: 'أمين مخزن', perms: ['dashboard', 'products.view', 'products.edit', 'purchases', 'suppliers', 'serials', 'transfers', 'labels'] },
   cashier: { label: 'كاشير', perms: ['dashboard', 'pos', 'products.view', 'customers', 'invoices', 'debts'] },
 };

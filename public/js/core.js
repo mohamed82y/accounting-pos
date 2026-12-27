@@ -116,7 +116,6 @@ const ICONS = {
   receipt: ic('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2z"/><path d="M9 8h6M9 12h6"/>'),
   truck: ic('<path d="M2 6h12v10H2zM14 9h4l3 3v4h-7"/><circle cx="6.500" cy="18" r="1.800"/><circle cx="17.500" cy="18" r="1.800"/>'),
   money: ic('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.500"/><path d="M6 12h.01M18 12h.01"/>'),
-  cheque: ic('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h8M6 14h5M16 15l1.500-1.500L19 15"/>'),
   branch: ic('<path d="M3 21V9l9-5 9 5v12M9 21v-6h6v6"/>'),
   swap: ic('<path d="M7 7h13l-3-3M17 17H4l3 3"/>'),
   log: ic('<path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/>'),
@@ -228,7 +227,7 @@ async function render() {
     ${isPos ? posBar : ''}
     <div id="app" class="${isPos ? 'posapp' : ''}">
       ${isPos ? '' : `<aside id="side">
-        <div class="brand"><span class="logo"><img src="icon.png" alt=""></span><div><b>${esc(state.settings.store_name)}</b><small>إدارة المبيعات والمخزون</small></div></div>
+        <div class="brand"><span class="logo"><img src="icon.png" alt=""></span><div><b>${esc(state.settings.store_name)}</b><small>حِسبة .. لحساباتك تنمو</small></div></div>
         ${branchHtml ? `<div class="branchbox">${branchHtml}</div>` : `<div class="branchbox"><div class="branchname">${esc(state.branch?.name || '')}</div></div>`}
         <nav>
           <div class="quicknav">${byName('dashboard') ? `<a href="#/dashboard" class="qhome ${route[0] === 'dashboard' ? 'active' : ''}">${ICONS.home}<span>الرئيسية</span></a>` : ''}${byName('pos') ? `<a href="#/pos" class="qpos">${ICONS.cart}<span>POS</span></a>` : ''}</div>
@@ -259,7 +258,7 @@ async function render() {
 window.addEventListener('hashchange', render);
 
 function renderLogin(root) {
-  root.innerHTML = `<div class="login"><form id="lf"><h1>شباك ERP</h1><p style="text-align:center;color:#64748b;margin:-8px 0 16px">تسجيل الدخول</p>
+  root.innerHTML = `<div class="login"><form id="lf"><h1>حِسبة</h1><p style="text-align:center;color:#64748b;margin:-8px 0 16px">تسجيل الدخول</p>
     <div class="field"><label>اسم المستخدم</label><input name="username" autocomplete="username" required autofocus></div>
     <div class="field"><label>كلمة المرور</label><input name="password" type="password" autocomplete="current-password" required></div>
     <button class="btn" style="width:100%">دخول</button></form></div>`;
@@ -336,5 +335,5 @@ setInterval(() => { if (getQueue().some(s => !s.error) && state.token) syncPendi
 // service worker (works on localhost / https) so the app itself can reload without internet
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
 
-document.title = 'شباك ERP';
+document.title = 'حِسبة';
 document.addEventListener('DOMContentLoaded', render);

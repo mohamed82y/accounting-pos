@@ -23,7 +23,6 @@ module.exports = (app, auth) => {
       low_stock_count: one('SELECT COUNT(*) c FROM products p LEFT JOIN stock s ON s.product_id=p.id AND s.branch_id=? WHERE p.active=1 AND COALESCE(s.qty,0)<=p.min_qty', b).c,
       expiring_count: one(
         `SELECT COUNT(*) c FROM products WHERE active=1 AND expiry_date IS NOT NULL AND expiry_date<>'' AND date(expiry_date)<=date('now','localtime','+${expDays} day')`).c,
-      cheques_due: one("SELECT COUNT(*) c FROM cheques WHERE status='pending' AND date(due_date)<=date('now','localtime','+7 day')").c,
       total_invoices: one('SELECT COUNT(*) c FROM sales WHERE branch_id=?', b).c,
       total_revenue: one('SELECT COALESCE(SUM(total),0) v FROM sales WHERE branch_id=?', b).v,
       debts_total: round2(d.reduce((a, x) => a + x.debt, 0)),
@@ -92,84 +91,6 @@ module.exports = (app, auth) => {
   }));
   app.delete('/api/currencies/:code', auth, adminOnly, wrap((req, res) => {
     db.prepare('DELETE FROM currencies WHERE code=?').run(req.params.code);
-    res.json({ ok: true });
-  }));
-
-  // ---------- cheques ----------
-  function chequeBody(b) {
-    const direction = b.direction === 'out' ? 'out' : b.direction === 'in' ? 'in' : null;
-    if (!direction) throw bad('حدد نوع الشيك (وارد/صادر)');
-    const number = String(b.number || '').trim();
-    const amount = round2(b.amount);
-    if (!number) throw bad('رقم الشيك مطلوب');
-    if (!(amount > 0)) throw bad('مبلغ الشيك غير صحيح');
-    if (!isDate(b.due_date)) throw bad('تاريخ الاستحقاق غير صحيح');
-    const cur = b.currency ? String(b.currency) : '';
-    if (cur) currencyRate(cur);
-    let party_type = ['customer', 'supplier'].includes(b.party_type) ? b.party_type : 'other';
-    let party_id = null, party_name = String(b.party_name || '').trim();
-    if (party_type === 'customer' || party_type === 'supplier') {
-      const row = db.prepare(`SELECT id,name FROM ${party_type === 'customer' ? 'customers' : 'suppliers'} WHERE id=?`).get(Number(b.party_id));
-      if (!row) throw bad('اختر الجهة من القائمة');
-      party_id = row.id; party_name = row.name;
-    }
-    if (!party_name) throw bad('اسم الجهة مطلوب');
-    return [direction, number, String(b.bank || ''), party_type, party_id, party_name, amount, cur, b.due_date, String(b.note || '')];
-  }
-  app.get('/api/cheques', auth, need('cheques'), wrap((req, res) => {
-    const { status, direction } = req.query;
-    res.json(db.prepare(
-      `SELECT c.*,b.name branch FROM cheques c LEFT JOIN branches b ON b.id=c.branch_id
-       WHERE (? IS NULL OR c.status=?) AND (? IS NULL OR c.direction=?) ORDER BY (c.status='pending') DESC,c.due_date ASC,c.id DESC LIMIT 500`
-    ).all(status || null, status || null, direction || null, direction || null));
-  }));
-  app.post('/api/cheques', auth, need('cheques'), wrap((req, res) => {
-    const r = db.prepare('INSERT INTO cheques(direction,number,bank,party_type,party_id,party_name,amount,currency,due_date,note,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-      .run(...chequeBody(req.body), req.branchId);
-    res.json({ id: Number(r.lastInsertRowid) });
-  }));
-  app.put('/api/cheques/:id', auth, need('cheques'), wrap((req, res) => {
-    const ch = db.prepare('SELECT * FROM cheques WHERE id=?').get(req.params.id);
-    if (!ch) throw Object.assign(new Error('غير موجود'), { status: 404 });
-    if (ch.status !== 'pending') throw bad('لا يمكن تعديل شيك تمت معالجته');
-    db.prepare('UPDATE cheques SET direction=?,number=?,bank=?,party_type=?,party_id=?,party_name=?,amount=?,currency=?,due_date=?,note=? WHERE id=?')
-      .run(...chequeBody(req.body), req.params.id);
-    res.json({ ok: true });
-  }));
-  app.post('/api/cheques/:id/cash', auth, need('cheques'), wrap((req, res) => {
-    const out = tx(() => {
-      const ch = db.prepare('SELECT * FROM cheques WHERE id=?').get(req.params.id);
-      if (!ch) throw Object.assign(new Error('غير موجود'), { status: 404 });
-      if (ch.status !== 'pending') throw bad('تمت معالجة هذا الشيك مسبقاً');
-      const rate = ch.currency ? currencyRate(ch.currency) : 1;
-      const base = round2(ch.amount * rate);
-      let applied = 0;
-      if (ch.direction === 'in' && ch.party_type === 'customer') {
-        const debt = (customerDebts(ch.party_id)[0] || { debt: 0 }).debt;
-        applied = round2(Math.min(base, Math.max(debt, 0)));
-        if (applied > 0) db.prepare('INSERT INTO debt_payments(customer_id,amount,note,currency,rate,foreign_amount) VALUES(?,?,?,?,?,?)')
-          .run(ch.party_id, applied, `شيك رقم ${ch.number}`, ch.currency, rate, ch.currency ? ch.amount : 0);
-      } else if (ch.direction === 'out' && ch.party_type === 'supplier') {
-        const bal = (supplierBalances(ch.party_id)[0] || { balance: 0 }).balance;
-        applied = round2(Math.min(base, Math.max(bal, 0)));
-        if (applied > 0) db.prepare('INSERT INTO supplier_payments(supplier_id,amount,note) VALUES(?,?,?)').run(ch.party_id, applied, `شيك رقم ${ch.number}`);
-      }
-      db.prepare("UPDATE cheques SET status='cashed',applied=?,settled_at=datetime('now','localtime') WHERE id=?").run(applied, ch.id);
-      return { applied, base };
-    });
-    res.json(out);
-  }));
-  app.post('/api/cheques/:id/return', auth, need('cheques'), wrap((req, res) => {
-    const ch = db.prepare('SELECT status FROM cheques WHERE id=?').get(req.params.id);
-    if (!ch) throw Object.assign(new Error('غير موجود'), { status: 404 });
-    if (ch.status !== 'pending') throw bad('تمت معالجة هذا الشيك مسبقاً');
-    db.prepare("UPDATE cheques SET status='returned',settled_at=datetime('now','localtime') WHERE id=?").run(req.params.id);
-    res.json({ ok: true });
-  }));
-  app.delete('/api/cheques/:id', auth, adminOnly, wrap((req, res) => {
-    const ch = db.prepare('SELECT status FROM cheques WHERE id=?').get(req.params.id);
-    if (ch && ch.status !== 'pending') throw bad('لا يمكن حذف شيك تمت معالجته');
-    db.prepare('DELETE FROM cheques WHERE id=?').run(req.params.id);
     res.json({ ok: true });
   }));
 

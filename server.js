@@ -25,8 +25,6 @@ const LABELS = [
   [/^POST \/api\/suppliers\/\d+\/payments$/, 'تسديد دفعة لمورد'], [/^POST \/api\/suppliers$/, 'إضافة مورد'],
   [/^PUT \/api\/suppliers\//, 'تعديل مورد'], [/^DELETE \/api\/suppliers\//, 'حذف مورد'],
   [/^POST \/api\/expenses$/, 'إضافة مصروف'], [/^DELETE \/api\/expenses\//, 'حذف مصروف'],
-  [/^POST \/api\/cheques\/\d+\/cash$/, 'صرف شيك'], [/^POST \/api\/cheques\/\d+\/return$/, 'إرجاع شيك'],
-  [/^POST \/api\/cheques$/, 'إضافة شيك'], [/^PUT \/api\/cheques\//, 'تعديل شيك'], [/^DELETE \/api\/cheques\//, 'حذف شيك'],
   [/^POST \/api\/currencies$/, 'حفظ عملة'], [/^DELETE \/api\/currencies\//, 'حذف عملة'],
   [/^POST \/api\/branches$/, 'إضافة فرع'], [/^PUT \/api\/branches\//, 'تعديل فرع'],
   [/^POST \/api\/users$/, 'إضافة مستخدم'], [/^PUT \/api\/users\//, 'تعديل مستخدم'],
