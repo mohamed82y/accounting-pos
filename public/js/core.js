@@ -166,6 +166,8 @@ const ROUTES = [
   ['ritems', 'حركة الأصناف', 'swap', 'reports'],
   ['rdues', 'الذمم', 'users', 'reports'],
   ['rinv', 'تقرير المخزون', 'box', 'reports'],
+  ['rstore', 'تقرير أمين المستودع', 'box', 'reports'],
+  ['rsmove', 'حركة المبيعات', 'trend', 'reports'],
   ['journal', 'القيود اليومية', 'book', 'accounting'],
   ['trial', 'ميزان المراجعة', 'chart', 'accounting'],
   ['branches', 'الفروع', 'branch', '*'],
@@ -178,7 +180,7 @@ const NAV_GROUPS = [
   { key: 'purchases', label: 'المشتريات', icon: 'cart', cls: 'c-buy', items: ['newpurchase', 'purchases', 'newpreturn', 'preturns', 'suppliers'] },
   { key: 'stock', label: 'الأصناف والمخزون', icon: 'box', cls: 'c-stock', items: ['products', 'categories', 'stkvouchers', 'stkadj', 'stkin', 'stkout', 'serials', 'transfers'] },
   { key: 'cash', label: 'الصندوق', icon: 'wallet', cls: 'c-cash', items: ['cashbook', 'rcpt', 'vpay', 'dcust', 'dsupp', 'cashops'] },
-  { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports', 'rprofit', 'rcashier', 'ritems', 'rdues', 'rinv'] },
+  { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports', 'rprofit', 'rcashier', 'ritems', 'rdues', 'rinv', 'rstore', 'rsmove'] },
   { key: 'acct', label: 'المحاسبة', icon: 'book', cls: 'c-acct', items: ['journal', 'trial'] },
   { key: 'admin', label: 'الإدارة', icon: 'gear', cls: 'c-admin', items: ['branches', 'settings', 'users', 'subs'] },
 ];

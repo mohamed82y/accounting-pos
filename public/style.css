@@ -443,3 +443,16 @@ aside nav{padding:4px 12px 6px}
   body.side-mini .quicknav a{padding:8px 0}
   body.side-mini .pinned a.pin{padding:9px 0}
 }
+
+/* compact dashboard: 4 cards + 2 wide cards + 2 charts fit one screen */
+.dash .stats{grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.dash .stats.wide2{grid-template-columns:repeat(2,1fr)}
+.dash .stat{min-height:0;padding:14px 18px;border-radius:14px}
+.dash .stat .num{font-size:20px}.dash .stat .lbl{font-size:13px;margin-top:3px}.dash .stat .sub{font-size:11px}
+.dash .stat svg{width:42px;height:42px;padding:10px}
+.dash .grid2{gap:12px;margin-bottom:0}
+.dash .panel h3{padding:10px 16px;font-size:14px}.dash .panel .body{padding:8px 16px 12px}
+.dash .hbar{margin:4px 0;font-size:12px}.dash .hbar>div{height:11px}
+.dash .vbars{height:165px}
+@media(max-width:1100px){.dash .stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){.dash .stats.wide2{grid-template-columns:1fr}}

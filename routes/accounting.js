@@ -1,6 +1,6 @@
 'use strict';
 // Derived accounting: journal entries, trial balance and extra reports (all read-only, built from recorded operations).
-const { db, wrap, need, round2, customerDebts, supplierBalances } = require('../lib');
+const { db, wrap, need, round2, customerDebts, supplierBalances, can, bad } = require('../lib');
 const isDate = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) && !isNaN(Date.parse(s));
 const A = { cash: 'الصندوق', bank: 'البنك / المحفظة', ar: 'العملاء (ذمم مدينة)', ap: 'الموردون (ذمم دائنة)', inv: 'المخزون', sales: 'المبيعات', cogs: 'تكلفة البضاعة المباعة',
   exp: 'المصروفات', disc_all: 'خصم مسموح به', disc_earn: 'خصم مكتسب', sret: 'مردودات المبيعات', tax: 'ضريبة مبيعات مستحقة', adj: 'تسويات المخزون', cap: 'رأس المال / إيداعات', draw: 'مسحوبات' };
@@ -116,6 +116,37 @@ module.exports = (app, auth) => {
     if (cat) rows = rows.filter(r => r.category === cat);
     if (st) rows = rows.filter(r => r.status === st);
     res.json({ rows, cats, items: rows.length, qty: round2(rows.reduce((a, r) => a + Math.max(r.qty, 0), 0)), value: round2(rows.reduce((a, r) => a + r.value, 0)), low: rows.filter(r => r.status === 'low').length, out: rows.filter(r => r.status === 'out').length });
+  }));
+
+  // storekeeper report: purchases received, stock vouchers/adjustments and stock balance at cost (needs "see costs")
+  app.get('/api/rep/storekeeper', auth, perm, wrap((req, res) => {
+    if (!can(req.user, 'see_cost')) bad('هذا التقرير يعرض التكاليف ويحتاج صلاحية «رؤية التكاليف»', 403);
+    const { from, to } = range(req.query), b = req.branchId, q = (sql, ...a) => db.prepare(sql).all(...a);
+    const purchases = q(`SELECT p.id,p.created_at at,COALESCE(su.name,'') supplier,i.name,i.qty*i.factor qty,i.cost/CASE WHEN i.factor=0 THEN 1 ELSE i.factor END ucost,i.qty*i.cost value
+      FROM purchase_items i JOIN purchases p ON p.id=i.purchase_id LEFT JOIN suppliers su ON su.id=p.supplier_id
+      WHERE p.branch_id=? AND date(p.created_at)>=? AND date(p.created_at)<=? ORDER BY p.created_at DESC,p.id DESC LIMIT 800`, b, from, to)
+      .map(r => ({ ref: '#' + r.id, date: String(r.at).slice(0, 16), supplier: r.supplier, name: r.name, qty: round2(r.qty), cost: round2(r.ucost), value: round2(r.value) }));
+    const KIND = { in: 'سند إدخال', out: 'سند إخراج', adjust: 'تسوية جرد' };
+    const adjustments = q(`SELECT v.id,v.kind,v.created_at at,i.name,i.qty,i.before_qty,i.cost FROM stock_voucher_items i JOIN stock_vouchers v ON v.id=i.voucher_id
+      WHERE v.branch_id=? AND date(v.created_at)>=? AND date(v.created_at)<=? ORDER BY v.created_at DESC,v.id DESC LIMIT 800`, b, from, to)
+      .map(r => ({ ref: '#' + r.id, date: String(r.at).slice(0, 16), type: KIND[r.kind] || r.kind, name: r.name, before: round2(r.before_qty), qty: round2(r.qty), value: round2(r.qty * r.cost) }));
+    const stock = q(`SELECT p.name,p.category,p.cost,COALESCE(s.qty,0) qty FROM products p LEFT JOIN stock s ON s.product_id=p.id AND s.branch_id=? WHERE p.active=1 ORDER BY p.name`, b)
+      .map(r => ({ name: r.name, category: r.category, cost: round2(r.cost), qty: round2(r.qty), value: round2(Math.max(r.qty, 0) * r.cost) }));
+    const sum = (a, k) => round2(a.reduce((x, r) => x + r[k], 0));
+    res.json({ purchases, adjustments, stock, totals: { purchase_qty: sum(purchases, 'qty'), purchase_value: sum(purchases, 'value'), adj_value: sum(adjustments, 'value'), stock_qty: sum(stock.filter(r => r.qty > 0), 'qty'), stock_value: sum(stock, 'value') } });
+  }));
+
+  // sales movement: per day and per item
+  app.get('/api/rep/sales-movement', auth, perm, wrap((req, res) => {
+    const { from, to } = range(req.query), b = req.branchId, q = (sql, ...a) => db.prepare(sql).all(...a);
+    const days = q(`SELECT date(created_at) day,COUNT(*) invoices,SUM(subtotal) subtotal,SUM(discount) discount,SUM(total) total,SUM(paid) paid FROM sales
+      WHERE branch_id=? AND date(created_at)>=? AND date(created_at)<=? GROUP BY date(created_at) ORDER BY day DESC`, b, from, to);
+    const rets = Object.fromEntries(q(`SELECT date(created_at) day,SUM(total) t FROM returns WHERE branch_id=? AND date(created_at)>=? AND date(created_at)<=? GROUP BY date(created_at)`, b, from, to).map(r => [r.day, r.t]));
+    const rows = days.map(d => ({ day: d.day, invoices: d.invoices, subtotal: round2(d.subtotal), discount: round2(d.discount), returns: round2(rets[d.day] || 0), total: round2(d.total), net: round2(d.total - (rets[d.day] || 0)), credit: round2(Math.max(0, d.total - d.paid)) }));
+    const items = q(`SELECT i.name,SUM(i.qty*i.factor) qty,SUM(i.qty*i.price) total FROM sale_items i JOIN sales s ON s.id=i.sale_id
+      WHERE s.branch_id=? AND date(s.created_at)>=? AND date(s.created_at)<=? GROUP BY i.name ORDER BY SUM(i.qty*i.price) DESC LIMIT 100`, b, from, to).map(r => ({ name: r.name, qty: round2(r.qty), total: round2(r.total) }));
+    const sum = k => round2(rows.reduce((a, r) => a + r[k], 0));
+    res.json({ rows, items, totals: { invoices: rows.reduce((a, r) => a + r.invoices, 0), total: sum('total'), discount: sum('discount'), returns: sum('returns'), net: sum('net'), credit: sum('credit') } });
   }));
 
   app.get('/api/rep/items', auth, perm, wrap((req, res) => {

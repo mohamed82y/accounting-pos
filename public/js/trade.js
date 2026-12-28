@@ -9,7 +9,7 @@ const partyOptions = list => list.map(x => `<option value="${x.id}">${esc(x.name
 pages.dashboard = async function (el) {
   const d = await api('/dashboard');
   const card = (cls, n, l, icon, sub) => `<div class="stat ${cls}"><div><div class="num">${n}</div><div class="lbl">${l}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${ICONS[icon]}</div>`;
-  el.innerHTML = `
+  el.innerHTML = `<div class="dash">
     <div class="stats">
       ${card('g-blue', money(d.sales_today), 'صافي مبيعات اليوم', 'coin', num(d.invoices_today) + ' فاتورة')}
       ${d.cash_balance===undefined?'':card('g-green', money(d.cash_balance), 'رصيد الصندوق', 'wallet', 'وارد اليوم ' + money(d.cash_in_today) + ' - صادر ' + money(d.cash_out_today))}
@@ -20,26 +20,11 @@ pages.dashboard = async function (el) {
       ${d.bank_balance===undefined?'':card('g-navy', money(d.bank_balance), 'رصيد البنك', 'branch', 'فيزا + تحويلات')}
       ${d.stock_value===undefined?'':card('g-cyan', money(d.stock_value), 'قيمة المخزون الحالي', 'box', 'بسعر التكلفة')}
     </div>
-    <div class="stats">
-      ${card('g-amber', num(d.low_stock_count), 'منتجات منخفضة المخزون', 'warn', 'تحتاج إعادة طلب')}
-      ${card('g-rose', num(d.expiring_count), 'منتجات وشيكة الانتهاء', 'clock')}
-      ${card('g-cyan', num(d.total_customers), 'إجمالي العملاء', 'users')}
-      ${card('g-navy', num(d.total_products), 'إجمالي المنتجات', 'box')}
-    </div>
     <div class="grid2">
       <div class="panel"><h3>أعلى 10 منتجات بقيمة المبيعات — الشهر الحالي</h3><div class="body">${(() => { const mx = Math.max(1, ...d.month_top.map(x => x.total)); return d.month_top.map(x => `<div class="hbar"><span>${esc(x.name)}</span><div><i style="width:${x.total / mx * 100}%"></i></div><b>${money(x.total)}</b></div>`).join('') || '<p style="color:#64748b">لا توجد مبيعات هذا الشهر</p>'; })()}</div></div>
       <div class="panel"><h3>حجم المبيعات اليومي — الشهر الحالي</h3><div class="body">${(() => { const mx = Math.max(1, ...d.month_daily.map(x => x.total)); return d.month_daily.length ? `<div class="vbars">${d.month_daily.map(x => `<div title="${esc(x.day)}: ${money(x.total)}"><i style="height:${Math.max(3, x.total / mx * 100)}%"></i><small>${esc(x.day.slice(8))}</small></div>`).join('')}</div>` : '<p style="color:#64748b">لا توجد مبيعات هذا الشهر</p>'; })()}</div></div>
     </div>
-    <div class="grid2">
-      <div class="panel"><h3>آخر المبيعات</h3><div class="tablewrap"><table>
-        <thead><tr><th>#</th><th>العميل</th><th>التاريخ</th><th>الإجمالي</th></tr></thead>
-        <tbody>${d.recent_sales.length ? d.recent_sales.map(s => `<tr><td>${s.id}</td><td>${esc(s.customer)}</td><td>${esc(s.created_at)}</td><td>${money(s.total)}</td></tr>`).join('')
-      : '<tr><td class="empty" colspan="4">لا توجد مبيعات بعد</td></tr>'}</tbody></table></div></div>
-      <div class="panel"><h3>منتجات منخفضة المخزون</h3><div class="tablewrap"><table>
-        <thead><tr><th>#</th><th>المنتج</th><th>الفئة</th><th>الكمية</th></tr></thead>
-        <tbody>${d.low_stock.length ? d.low_stock.map(p => `<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.category)}</td><td><span class="badge red">${num(p.qty)}</span></td></tr>`).join('')
-      : '<tr><td class="empty" colspan="4">جميع المنتجات متوفرة</td></tr>'}</tbody></table></div></div>
-    </div>`;
+    </div></div>`;
 };
 
 // ---------- invoices & returns ----------

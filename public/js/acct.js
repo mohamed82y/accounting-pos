@@ -88,3 +88,26 @@ pages.rinv = async function (el) {
         `<tr><th colspan="5">الإجمالي</th><th>${num(d.qty)}</th><th></th><th></th><th>${money(d.value)}</th><th></th></tr>`);
   });
 };
+
+pages.rstore = async function (el) {
+  await repShell(el, 'تقرير أمين المستودع', rFrom(), async out => {
+    const d = await api(`/rep/storekeeper?${rQs()}`), t = d.totals;
+    out.innerHTML = `<div class="stats">${bigCard('g-green', num(t.purchase_qty), 'الوارد من المشتريات (كمية)', 'down')}${bigCard('g-blue', money(t.purchase_value), 'قيمة الوارد بالتكلفة', 'coin')}${bigCard('g-orange', money(t.adj_value), 'صافي تعديلات المخزون', 'swap')}${bigCard('g-cyan', money(t.stock_value), 'رصيد المخزون بالتكلفة', 'box')}</div>`
+      + `<h3 style="margin:10px 0 6px">الوارد من المشتريات</h3>` + tbl(['الفاتورة', 'التاريخ', 'المورد', 'الصنف', 'الكمية', 'التكلفة', 'القيمة'], d.purchases.map(r => `<tr><td>${esc(r.ref)}</td><td>${esc(r.date)}</td><td>${esc(r.supplier)}</td><td>${esc(r.name)}</td><td>${num(r.qty)}</td><td>${money(r.cost)}</td><td>${money(r.value)}</td></tr>`).join(''),
+        `<tr><th colspan="4">الإجمالي</th><th>${num(t.purchase_qty)}</th><th></th><th>${money(t.purchase_value)}</th></tr>`)
+      + `<h3 style="margin:14px 0 6px">تعديلات المخزون (سندات إدخال / إخراج / تسوية جرد)</h3>` + tbl(['السند', 'التاريخ', 'النوع', 'الصنف', 'قبل', 'الكمية', 'القيمة'], d.adjustments.map(r => `<tr><td>${esc(r.ref)}</td><td>${esc(r.date)}</td><td>${esc(r.type)}</td><td>${esc(r.name)}</td><td>${num(r.before)}</td><td>${num(r.qty)}</td><td>${money(r.value)}</td></tr>`).join(''),
+        `<tr><th colspan="6">صافي القيمة</th><th>${money(t.adj_value)}</th></tr>`)
+      + `<h3 style="margin:14px 0 6px">رصيد المخزون بالتكلفة</h3>` + tbl(['الصنف', 'الفئة', 'الكمية', 'التكلفة', 'القيمة'], d.stock.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.category || '')}</td><td>${num(r.qty)}</td><td>${money(r.cost)}</td><td>${money(r.value)}</td></tr>`).join(''),
+        `<tr><th colspan="2">الإجمالي</th><th>${num(t.stock_qty)}</th><th></th><th>${money(t.stock_value)}</th></tr>`);
+  });
+};
+
+pages.rsmove = async function (el) {
+  await repShell(el, 'تقرير حركة المبيعات', rFrom(), async out => {
+    const d = await api(`/rep/sales-movement?${rQs()}`), t = d.totals;
+    out.innerHTML = `<div class="stats">${bigCard('g-blue', num(t.invoices), 'عدد الفواتير', 'receipt')}${bigCard('g-green', money(t.total), 'إجمالي المبيعات', 'coin')}${bigCard('g-rose', money(t.returns), 'المرتجعات', 'up')}${bigCard('g-cyan', money(t.net), 'صافي المبيعات', 'down')}</div>`
+      + `<h3 style="margin:10px 0 6px">حركة المبيعات اليومية</h3>` + tbl(['التاريخ', 'الفواتير', 'قبل الخصم', 'الخصم', 'الإجمالي', 'المرتجعات', 'الصافي', 'آجل'], d.rows.map(r => `<tr><td>${esc(r.day)}</td><td>${num(r.invoices)}</td><td>${money(r.subtotal)}</td><td>${money(r.discount)}</td><td>${money(r.total)}</td><td>${money(r.returns)}</td><td>${money(r.net)}</td><td>${money(r.credit)}</td></tr>`).join(''),
+        `<tr><th>الإجمالي</th><th>${num(t.invoices)}</th><th></th><th>${money(t.discount)}</th><th>${money(t.total)}</th><th>${money(t.returns)}</th><th>${money(t.net)}</th><th>${money(t.credit)}</th></tr>`)
+      + `<h3 style="margin:14px 0 6px">حركة الأصناف المباعة</h3>` + tbl(['الصنف', 'الكمية المباعة', 'قيمة المبيعات'], d.items.map(r => `<tr><td>${esc(r.name)}</td><td>${num(r.qty)}</td><td>${money(r.total)}</td></tr>`).join(''));
+  });
+};
