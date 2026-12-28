@@ -48,7 +48,7 @@ async function api(path, method = 'GET', body) {
 }
 function logoutLocal() { state.token = null; state.user = null; try { localStorage.removeItem('token'); } catch { } render(); }
 const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
-const track = (event, detail = '') => { if (state.token && !state.offline) api('/audit/event', 'POST', { event, detail }).catch(() => { }); };
+const track = () => { }; // audit log removed
 
 // ---------- modal ----------
 function modal(title, bodyHtml, onSave, saveLabel = 'حفظ', opts = {}) {
@@ -170,7 +170,6 @@ const ROUTES = [
   ['branches', 'الفروع', 'branch', '*'],
   ['settings', 'الإعدادات والعملات', 'gear', 'settings'],
   ['users', 'المستخدمين والصلاحيات', 'shield', 'users'],
-  ['audit', 'سجل الرقابة', 'log', '*'],
   ['subs', 'لوحة المالك (إدارة الاشتراكات)', 'users', 'cloud_owner'],
 ];
 const NAV_GROUPS = [
@@ -180,7 +179,7 @@ const NAV_GROUPS = [
   { key: 'cash', label: 'الصندوق', icon: 'wallet', cls: 'c-cash', items: ['cashbook', 'rcpt', 'vpay', 'dcust', 'dsupp', 'cashops'] },
   { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports', 'rprofit', 'rcashier', 'ritems', 'rdues', 'rinv'] },
   { key: 'acct', label: 'المحاسبة', icon: 'book', cls: 'c-acct', items: ['journal', 'trial'] },
-  { key: 'admin', label: 'الإدارة', icon: 'gear', cls: 'c-admin', items: ['branches', 'settings', 'users', 'audit', 'subs'] },
+  { key: 'admin', label: 'الإدارة', icon: 'gear', cls: 'c-admin', items: ['branches', 'settings', 'users', 'subs'] },
 ];
 const routeName = () => (location.hash.replace('#/', '') || 'dashboard');
 let lastRoute = null;

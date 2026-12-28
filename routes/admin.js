@@ -146,17 +146,4 @@ module.exports = (app, auth) => {
     if (id !== req.user.id) req.app.locals.dropSessions?.(id); // force re-login so new role/branch applies
     res.json({ ok: true });
   }));
-
-  // ---------- audit log ----------
-  app.get('/api/audit', auth, adminOnly, wrap((req, res) => {
-    const q = `%${req.query.q || ''}%`;
-    const user = req.query.user ? String(req.query.user) : null;
-    const rows = db.prepare(
-      `SELECT a.*,b.name branch FROM audit_log a LEFT JOIN branches b ON b.id=a.branch_id
-       WHERE (a.action LIKE ? OR a.details LIKE ?) AND (? IS NULL OR a.username=?)
-         AND (? IS NULL OR date(a.created_at)>=date(?)) AND (? IS NULL OR date(a.created_at)<=date(?))
-       ORDER BY a.id DESC LIMIT 500`
-    ).all(q, q, user, user, req.query.from || null, req.query.from || null, req.query.to || null, req.query.to || null);
-    res.json(rows);
-  }));
 };

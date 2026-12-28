@@ -134,7 +134,6 @@ label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
 .serrow{display:flex;align-items:center;gap:8px;padding:4px 6px;font-size:14px;margin:0;color:var(--text)}.serrow input{width:auto}
 .conv{color:var(--muted);font-size:13px;padding:4px 0}
 .pline{margin-bottom:8px}.pline textarea{margin-top:4px}
-.audit-d{max-width:420px;word-break:break-all;font-size:12px;color:var(--muted)}
 textarea{resize:vertical}
 details summary{cursor:pointer;color:var(--primary);margin:6px 0}
 @media(max-width:760px){.urow{grid-template-columns:1fr 1fr}}

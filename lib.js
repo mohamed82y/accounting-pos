@@ -58,9 +58,6 @@ CREATE TABLE IF NOT EXISTS stock_transfers(
 CREATE TABLE IF NOT EXISTS transfer_items(
   id INTEGER PRIMARY KEY AUTOINCREMENT, transfer_id INTEGER NOT NULL REFERENCES stock_transfers(id) ON DELETE CASCADE,
   product_id INTEGER NOT NULL, name TEXT NOT NULL, qty REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS audit_log(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, username TEXT, branch_id INTEGER,
-  action TEXT NOT NULL, details TEXT DEFAULT '', status INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
 `);
 addColumn('users', 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('products', 'plu', "TEXT DEFAULT ''");
@@ -100,7 +97,6 @@ addColumn('debt_payments', 'currency', "TEXT DEFAULT ''");
 addColumn('debt_payments', 'rate', 'REAL DEFAULT 1');
 addColumn('debt_payments', 'foreign_amount', 'REAL DEFAULT 0');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_client_uid ON sales(client_uid) WHERE client_uid IS NOT NULL');
-db.exec('CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at)');
 
 // ---------- helpers ----------
 const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;

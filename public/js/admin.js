@@ -223,20 +223,3 @@ pages.branches = async function (el) {
   };
 };
 
-// ---------- audit log ----------
-pages.audit = async function (el) {
-  const users = await api('/users');
-  el.innerHTML = `<div class="toolbar"><div><label>المستخدم</label><select id="u"><option value="">الكل</option>${users.map(u => `<option value="${esc(u.username)}">${esc(u.username)}</option>`).join('')}</select></div>
-    <div><label>من</label><input type="date" id="from" value="${today()}"></div><div><label>إلى</label><input type="date" id="to" value="${today()}"></div>
-    <div class="grow"><label>بحث</label><input id="q" placeholder="بحث في العملية أو التفاصيل"></div><button class="btn" id="go" style="align-self:end">عرض</button></div>
-    <div class="panel"><div class="tablewrap"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>الفرع</th><th>العملية</th><th>التفاصيل</th><th>النتيجة</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
-  const load = guard(async () => {
-    const qs = new URLSearchParams({ from: $('#from').value, to: $('#to').value, q: $('#q').value, ...($('#u').value ? { user: $('#u').value } : {}) });
-    const rows = await api('/audit?' + qs);
-    $('#tb').innerHTML = rows.length ? rows.map(a => `<tr><td style="white-space:nowrap">${esc(a.created_at)}</td><td>${esc(a.username)}</td><td>${esc(a.branch || '')}</td><td>${esc(a.action)}</td>
-      <td class="audit-d">${esc(a.details)}</td><td>${a.status >= 400 ? `<span class="badge red">فشل ${a.status}</span>` : '<span class="badge green">نجح</span>'}</td></tr>`).join('')
-      : '<tr><td class="empty" colspan="6">لا توجد سجلات</td></tr>';
-  });
-  $('#go').onclick = load; $('#q').onkeydown = e => { if (e.key === 'Enter') load(); };
-  await load();
-};

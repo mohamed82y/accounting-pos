@@ -13,7 +13,7 @@ module.exports = (app, auth) => {
     if (r.error) return res.status(401).json({ error: r.error });
     const u = db.prepare("SELECT * FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1").get();
     if (!u) return res.status(401).json({ error: 'لا يوجد مدير فعال' });
-    res.json({ ...app.locals.makeSession(u, 'تسجيل دخول (حساب سحابي)'), cloud: { offline: !!r.offline, reason: r.sub?.reason } });
+    res.json({ ...app.locals.makeSession(u), cloud: { offline: !!r.offline, reason: r.sub?.reason } });
   });
   // light status for the header pill (any logged-in user)
   app.get('/api/cloud/status', auth, wrap(async (req, res) => {
