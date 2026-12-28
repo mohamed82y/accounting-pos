@@ -66,6 +66,7 @@ async function checkOnline(email, password) {
     const { data: a, error: ae } = await sb.auth.signInWithPassword({ email, password });
     if (ae) { if (isNet(ae)) return { reason: 'offline' }; return { reason: 'needLogin', message: friendly(ae.message) }; }
     const uid = a.user.id;
+    try { const { data: ow } = await sb.rpc('is_owner'); setState('cloud_owner', ow === true ? '1' : '0'); } catch { }
     const { data: t, error: te } = await sb.rpc('get_server_time');
     if (te) return { reason: isNet(te) ? 'offline' : 'error', message: 'تعذر قراءة وقت السيرفر: ' + te.message };
     const server = parseTs(String(t).replace(/^"|"$/g, '')).getTime();
@@ -73,7 +74,7 @@ async function checkOnline(email, password) {
     if (se) return { reason: isNet(se) ? 'offline' : 'error', message: 'تعذر قراءة الاشتراك: ' + se.message };
     if (!rows.length) return { reason: 'none', message: 'لا يوجد اشتراك مرتبط بهذا الحساب', uid, email };
     const r = rows[0], active = r.is_active === true, end = parseTs(r.expires_at || r.subscription_end).getTime();
-    const plan = String(r.plan_type || ''), owner = r.is_owner === true;
+    const plan = String(r.plan_type || ''), owner = getState('cloud_owner') === '1';
     const seen = Math.max(server, Date.now());
     setState('sub_cache', seal({ email: email.toLowerCase(), uid, active, end, plan, owner, seen, last: Date.now() }));
     setState('cloud_uid', uid);
@@ -109,11 +110,45 @@ function readOnly() {
   return !!l && l.reason !== 'ok';
 }
 async function status(force) {
-  const c = conf(); const out = { linked: !!c.email, email: c.email, enforce: enforce(), configured: !!(c.url && c.key) };
+  const c = conf(); const out = { owner: !!c.email && getState('cloud_owner') === '1', linked: !!c.email, email: c.email, enforce: enforce(), configured: !!(c.url && c.key) };
   let r = null;
   if (force && c.email && c.password) r = await checkOnline();
   if (!r || r.reason === 'offline' || r.reason === 'error') { const l = checkLocal(); r = l ? { ...l, offline: r && r.reason === 'offline' } : (r || { reason: c.email ? 'unknown' : 'none' }); }
-  return { ...out, ...r, readonly: readOnly() };
+  return { ...r, ...out, readonly: readOnly() };
+}
+
+
+// ---- owner panel: manage every subscriber's row directly in Supabase (allowed only when rpc is_owner() is true; RLS enforces it too) ----
+async function ownerClient() {
+  const c = conf(); if (!c.url || !c.key || !c.email || !c.password) throw new Error('اربط الحساب السحابي أولاً');
+  const sb = client(c);
+  const { error } = await sb.auth.signInWithPassword({ email: c.email, password: c.password });
+  if (error) throw new Error(isNet(error) ? 'لا يوجد اتصال بالإنترنت' : friendly(error.message));
+  const { data, error: oe } = await sb.rpc('is_owner');
+  if (oe) throw new Error('تعذر التحقق من صلاحية المالك: ' + oe.message);
+  setState('cloud_owner', data === true ? '1' : '0');
+  if (data !== true) throw new Error('هذا الحساب ليس حساب المالك');
+  return sb;
+}
+async function listSubs() {
+  const sb = await ownerClient();
+  const { data, error } = await sb.from('app_subscriptions').select('*').limit(1000);
+  if (error) throw new Error(error.message);
+  return data.map(r => ({ user_id: r.user_id, shop_name: r.shop_name || '', phone_number: r.phone_number || '', plan_type: r.plan_type || '', is_active: r.is_active === true,
+    end: r.expires_at || r.subscription_end || null, device_id: r.device_id || null })).sort((a, b) => String(a.end).localeCompare(String(b.end)));
+}
+async function updateSub(uid, p) {
+  const sb = await ownerClient();
+  const { data: rows, error } = await sb.from('app_subscriptions').select('*').eq('user_id', uid).limit(1);
+  if (error) throw new Error(error.message); if (!rows.length) throw new Error('المشترك غير موجود');
+  const row = rows[0], patch = {};
+  if (p.end) { const d = new Date(p.end); if (isNaN(d)) throw new Error('تاريخ غير صالح'); patch.subscription_end = d.toISOString(); if ('expires_at' in row) patch.expires_at = patch.subscription_end; }
+  if (typeof p.is_active === 'boolean') patch.is_active = p.is_active;
+  if (p.plan_type) patch.plan_type = String(p.plan_type);
+  if (!Object.keys(patch).length) throw new Error('لا يوجد تعديل');
+  const { data, error: ue } = await sb.from('app_subscriptions').update(patch).eq('user_id', uid).select();
+  if (ue) throw new Error(ue.message); if (!data || !data.length) throw new Error('لم يتم التعديل (تحقق من سياسات RLS)');
+  return { user_id: uid, ...patch };
 }
 
 let timer = null;
@@ -123,4 +158,4 @@ function startAuto() {
   setTimeout(tick, 3000).unref?.();
 }
 
-module.exports = { conf, client, checkOnline, checkLocal, login, status, readOnly, enforce, setCfg, getCfg, getState, setState, startAuto, isNet };
+module.exports = { listSubs, updateSub, conf, client, checkOnline, checkLocal, login, status, readOnly, enforce, setCfg, getCfg, getState, setState, startAuto, isNet };

@@ -121,7 +121,7 @@ pages.users = async function (el) {
     </div></div>
     <div class="toolbar"><button class="btn" id="add">+ مستخدم جديد</button></div>
     <div class="panel"><div class="tablewrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>الفرع</th><th>الحالة</th><th></th></tr></thead><tbody>
-    ${list.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${esc(state.roles[u.role] || u.role)}${u.custom ? ' <span class="badge orange">صلاحيات مخصصة</span>' : ''}</td><td>${esc(u.branch || '')}</td>
+    ${list.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${esc(state.roles[u.role] || u.role)}${u.custom ? ' <span class="badge amber">صلاحيات مخصصة</span>' : ''}</td><td>${esc(u.branch || '')}</td>
     <td><span class="badge ${u.active ? 'green' : 'red'}">${u.active ? 'فعال' : 'معطل'}</span></td>
     <td><button class="btn sm sec" data-e="${u.id}">تعديل</button> <button class="btn sm sec" data-up="${u.id}">صلاحيات</button></td></tr>`).join('')}</tbody></table></div></div>`;
   el.addEventListener('change', e => {
@@ -179,6 +179,30 @@ pages.users = async function (el) {
     async d => { await api('/users', 'POST', d); toast('تمت الإضافة'); render(); });
 };
 const ALLP = cat => cat.flatMap(g => (g.items || g[1]).map(x => x[0]));
+
+
+// ---------- owner: subscriptions panel (Supabase app_subscriptions, allowed by rpc is_owner) ----------
+pages.subs = async function (el) {
+  const list = await api('/cloud/subs');
+  const now = Date.now();
+  const st = r => !r.is_active ? ['red', 'موقوف'] : (r.end && new Date(r.end) <= now) ? ['red', 'منتهٍ'] : r.plan_type === 'trial' ? ['amber', 'تجريبي'] : ['green', 'فعّال'];
+  const ymd = d => d ? String(d).slice(0, 10) : '—';
+  el.innerHTML = `<div class="toolbar"><input id="q" placeholder="بحث بالمحل أو الهاتف أو المعرّف" style="max-width:320px"><span style="color:#64748b">${num(list.length)} مشترك</span></div>
+    <div class="panel"><div class="tablewrap"><table><thead><tr><th>المحل</th><th>الهاتف</th><th>الخطة</th><th>ينتهي</th><th>الحالة</th><th></th></tr></thead><tbody id="tb">
+    ${list.map(r => { const [c, l] = st(r); return `<tr data-s="${esc((r.shop_name + ' ' + r.phone_number + ' ' + r.user_id).toLowerCase())}"><td>${esc(r.shop_name || '—')}<div style="font-size:11px;color:#94a3b8" dir="ltr">${esc(String(r.user_id).slice(0, 8))}…</div></td><td dir="ltr">${esc(r.phone_number)}</td><td>${esc(r.plan_type)}</td><td>${ymd(r.end)}</td>
+      <td><span class="badge ${c}">${l}</span></td>
+      <td><button class="btn sm" data-x="30" data-u="${r.user_id}">+30 يوم</button> <button class="btn sm" data-x="365" data-u="${r.user_id}">+سنة</button> <button class="btn sm sec" data-c="${r.user_id}">تاريخ</button>
+      <button class="btn sm ${r.is_active ? 'danger' : 'ok'}" data-t="${r.user_id}">${r.is_active ? 'إيقاف' : 'تفعيل'}</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
+  $('#q').oninput = e => { const v = e.target.value.trim().toLowerCase(); el.querySelectorAll('#tb tr').forEach(tr => tr.classList.toggle('hidden', v && !tr.dataset.s.includes(v))); };
+  const patch = guard(async (u, body, msg) => { await api('/cloud/subs/' + u, 'PATCH', body); toast(msg); render(); });
+  el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const get = id => list.find(r => r.user_id === id);
+    if (b.dataset.x) { const r = get(b.dataset.u), base = Math.max(now, r.end ? new Date(r.end).getTime() : 0); patch(r.user_id, { end: new Date(base + Number(b.dataset.x) * 864e5).toISOString(), is_active: true }, 'تم التمديد'); }
+    else if (b.dataset.t) { const r = get(b.dataset.t); confirmBox((r.is_active ? 'إيقاف' : 'تفعيل') + ' اشتراك «' + (r.shop_name || r.user_id) + '»؟', () => patch(r.user_id, { is_active: !r.is_active }, 'تم')); }
+    else if (b.dataset.c) { const r = get(b.dataset.c); modal('تاريخ انتهاء مخصص', `<div class="field"><label>ينتهي في</label><input type="date" name="d" value="${ymd(r.end) === '—' ? '' : ymd(r.end)}" required></div>`, async d => { await api('/cloud/subs/' + r.user_id, 'PATCH', { end: d.d + 'T23:59:59Z', is_active: true }); toast('تم'); render(); }); }
+  };
+};
 
 // ---------- branches ----------
 pages.branches = async function (el) {

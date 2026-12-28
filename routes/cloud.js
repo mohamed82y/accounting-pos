@@ -22,6 +22,8 @@ module.exports = (app, auth) => {
   }));
   app.post('/api/cloud/check', auth, adminOnly, async (req, res) => { try { res.json(await view(true)); } catch (e) { res.status(400).json({ error: e.message }); } });
   app.post('/api/cloud/sync', auth, adminOnly, async (req, res) => { try { const r = await sync.cloudSync(); res.json({ ...r, ...(await view(false)) }); } catch (e) { res.status(400).json({ error: e.message }); } });
+  app.get('/api/cloud/subs', auth, adminOnly, async (req, res) => { try { res.json(await cloud.listSubs()); } catch (e) { res.status(400).json({ error: e.message }); } });
+  app.patch('/api/cloud/subs/:uid', auth, adminOnly, async (req, res) => { try { res.json(await cloud.updateSub(req.params.uid, req.body || {})); } catch (e) { res.status(400).json({ error: e.message }); } });
   app.put('/api/cloud/enforce', auth, adminOnly, async (req, res) => {
     if (req.body?.on) {
       const s = await cloud.status(true);

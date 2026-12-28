@@ -113,6 +113,7 @@ require('./routes/admin')(app, auth);
 require('./routes/cloud')(app, auth);
 require('./routes/cash')(app, auth); require('./routes/accounting')(app, auth); require('./routes/stockdocs')(app, auth); require('./routes/quotes')(app, auth); require('./routes/preturns')(app, auth);
 
+L.ensureSyncColumns(); // tables created by route modules (stock vouchers, ...)
 app.use('/api', (req, res) => res.status(404).json({ error: 'غير موجود' }));
 app.use(express.static(path.join(__dirname, 'public')));
 

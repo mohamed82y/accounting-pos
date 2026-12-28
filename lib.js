@@ -205,10 +205,16 @@ const need = (...perms) => (req, res, next) =>
 
 // ---------- stock ----------
 const getStock = (pid, bid) => db.prepare('SELECT qty FROM stock WHERE product_id=? AND branch_id=?').get(pid, bid)?.qty ?? 0;
-const addStock = (pid, bid, delta) => db.prepare(
-  'INSERT INTO stock(product_id,branch_id,qty) VALUES(?,?,?) ON CONFLICT(product_id,branch_id) DO UPDATE SET qty=ROUND(qty+excluded.qty,3)').run(pid, bid, r3(delta));
-const setStock = (pid, bid, qty) => db.prepare(
-  'INSERT INTO stock(product_id,branch_id,qty) VALUES(?,?,?) ON CONFLICT(product_id,branch_id) DO UPDATE SET qty=excluded.qty').run(pid, bid, r3(qty));
+const logMove = (pid, bid, delta) => { if (delta) db.prepare("INSERT INTO stock_moves(uuid,product_id,branch_id,delta,synced) VALUES(lower(hex(randomblob(16))),?,?,?,0)").run(pid, bid, r3(delta)); };
+const addStock = (pid, bid, delta) => {
+  const r = db.prepare('INSERT INTO stock(product_id,branch_id,qty) VALUES(?,?,?) ON CONFLICT(product_id,branch_id) DO UPDATE SET qty=ROUND(qty+excluded.qty,3)').run(pid, bid, r3(delta));
+  logMove(pid, bid, r3(delta)); return r;
+};
+const setStock = (pid, bid, qty) => {
+  const old = getStock(pid, bid);
+  const r = db.prepare('INSERT INTO stock(product_id,branch_id,qty) VALUES(?,?,?) ON CONFLICT(product_id,branch_id) DO UPDATE SET qty=excluded.qty').run(pid, bid, r3(qty));
+  logMove(pid, bid, r3(r3(qty) - old)); return r;
+};
 const serialLog = (serialId, event, refId, branchId, note = '') =>
   db.prepare('INSERT INTO serial_log(serial_id,event,ref_id,branch_id,note) VALUES(?,?,?,?,?)').run(serialId, event, refId ?? null, branchId ?? null, note);
 
@@ -250,20 +256,33 @@ const todayStr = () => new Date().toLocaleDateString('sv');
 
 // ---- stage 6: cloud sync columns (uuid / synced / owner_uid) + dirty-tracking triggers ----
 // NOTE: sales/purchases already have user_id = LOCAL cashier, so the cloud account isolation column is owner_uid.
-const SYNC_TABLES = ['products', 'customers', 'suppliers', 'sales', 'purchases', 'returns', 'expenses', 'debt_payments', 'supplier_payments'];
+// Stock is synced as an append-only ledger (stock_moves): every addStock/setStock logs a delta, deltas commute across devices.
+const SYNC_TABLES = ['products', 'customers', 'suppliers', 'sales', 'purchases', 'returns', 'purchase_returns', 'quotes', 'stock_vouchers', 'stock_transfers',
+  'expenses', 'debt_payments', 'supplier_payments', 'stock_moves'];
 db.exec(`CREATE TABLE IF NOT EXISTS cloud_state(key TEXT PRIMARY KEY, value TEXT)`);
 db.exec(`CREATE TABLE IF NOT EXISTS sync_tombstones(tbl TEXT, uuid TEXT, deleted_at TEXT DEFAULT (datetime('now')), synced INTEGER DEFAULT 0, PRIMARY KEY(tbl,uuid))`);
-for (const t of SYNC_TABLES) {
-  if (!db.prepare('SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=?').get(t)) continue;
-  addColumn(t, 'uuid', 'TEXT'); addColumn(t, 'synced', 'INTEGER DEFAULT 0'); addColumn(t, 'owner_uid', 'TEXT');
-  db.exec(`UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE uuid IS NULL OR uuid=''`);
-  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_${t}_uuid ON ${t}(uuid)`);
-  db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_uuid AFTER INSERT ON ${t} WHEN NEW.uuid IS NULL OR NEW.uuid='' BEGIN UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE rowid=NEW.rowid; END`);
-  db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_dirty AFTER UPDATE ON ${t} WHEN NEW.synced IS OLD.synced BEGIN UPDATE ${t} SET synced=0 WHERE rowid=NEW.rowid; END`);
-  db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_del AFTER DELETE ON ${t} WHEN OLD.uuid IS NOT NULL BEGIN INSERT OR REPLACE INTO sync_tombstones(tbl,uuid,synced) VALUES('${t}',OLD.uuid,0); END`);
+db.exec(`CREATE TABLE IF NOT EXISTS stock_moves(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, branch_id INTEGER NOT NULL, delta REAL NOT NULL, created_at TEXT DEFAULT (datetime('now','localtime')))`);
+function ensureSyncColumns() { // idempotent; also called after the route modules created their own tables
+  for (const t of SYNC_TABLES) {
+    if (!db.prepare('SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=?').get(t)) continue;
+    addColumn(t, 'uuid', 'TEXT'); addColumn(t, 'synced', 'INTEGER DEFAULT 0'); addColumn(t, 'owner_uid', 'TEXT');
+    db.exec(`UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE uuid IS NULL OR uuid=''`);
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_${t}_uuid ON ${t}(uuid)`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_uuid AFTER INSERT ON ${t} WHEN NEW.uuid IS NULL OR NEW.uuid='' BEGIN UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE rowid=NEW.rowid; END`);
+    if (t === 'stock_moves') continue; // append-only: no dirty/tombstone triggers
+    db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_dirty AFTER UPDATE ON ${t} WHEN NEW.synced IS OLD.synced BEGIN UPDATE ${t} SET synced=0 WHERE rowid=NEW.rowid; END`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_del AFTER DELETE ON ${t} WHEN OLD.uuid IS NOT NULL BEGIN INSERT OR REPLACE INTO sync_tombstones(tbl,uuid,synced) VALUES('${t}',OLD.uuid,0); END`);
+  }
+  // one-time opening balance so the ledger equals the current stock
+  if (!db.prepare("SELECT 1 FROM cloud_state WHERE key='stock_baseline'").get()) {
+    db.exec(`INSERT INTO stock_moves(product_id,branch_id,delta) SELECT product_id,branch_id,qty FROM stock WHERE qty!=0`);
+    db.exec(`UPDATE stock_moves SET uuid=lower(hex(randomblob(16))) WHERE uuid IS NULL`);
+    db.exec(`INSERT INTO cloud_state(key,value) VALUES('stock_baseline','1')`);
+  }
 }
+ensureSyncColumns();
 
 module.exports = {
-  SYNC_TABLES, db, DB_FILE, round2, r3, bad, wrap, tx, hashPassword, checkPassword, getSettings,
+  SYNC_TABLES, ensureSyncColumns, db, DB_FILE, round2, r3, bad, wrap, tx, hashPassword, checkPassword, getSettings,
   ROLES, PERM_CATALOG, ALL_PERMS, loadRoles, clearPermCache: () => permCache.clear(), can, permsOf, need, getStock, addStock, setStock, serialLog, customerDebts, supplierBalances, currencyRate, todayStr, branchScope,
 };

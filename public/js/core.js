@@ -171,6 +171,7 @@ const ROUTES = [
   ['settings', 'الإعدادات والعملات', 'gear', 'settings'],
   ['users', 'المستخدمين والصلاحيات', 'shield', 'users'],
   ['audit', 'سجل الرقابة', 'log', '*'],
+  ['subs', 'إدارة الاشتراكات (المالك)', 'users', 'cloud_owner'],
 ];
 const NAV_GROUPS = [
   { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['newsale', 'newquote', 'quotes', 'invoices', 'customers', 'debts'] },
@@ -179,7 +180,7 @@ const NAV_GROUPS = [
   { key: 'cash', label: 'الصندوق', icon: 'wallet', cls: 'c-cash', items: ['cashbook', 'rcpt', 'vpay', 'dcust', 'dsupp', 'cashops'] },
   { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports', 'rprofit', 'rcashier', 'ritems', 'rdues', 'rinv'] },
   { key: 'acct', label: 'المحاسبة', icon: 'book', cls: 'c-acct', items: ['journal', 'trial'] },
-  { key: 'admin', label: 'الإدارة', icon: 'gear', cls: 'c-admin', items: ['branches', 'settings', 'users', 'audit'] },
+  { key: 'admin', label: 'الإدارة', icon: 'gear', cls: 'c-admin', items: ['branches', 'settings', 'users', 'audit', 'subs'] },
 ];
 const routeName = () => (location.hash.replace('#/', '') || 'dashboard');
 let lastRoute = null;
@@ -202,7 +203,7 @@ async function render() {
     }
   }
   const name = routeName();
-  const visible = ROUTES.filter(r => hasPerm(r[3]));
+  const visible = ROUTES.filter(r => hasPerm(r[3]) && (r[3] !== 'cloud_owner' || (state.cloud && state.cloud.owner)));
   const route = visible.find(r => r[0] === name) || visible[0];
   if (lastRoute !== route[0]) { lastRoute = route[0]; track('فتح شاشة', route[1]); }
   const branchHtml = isAdmin() && state.branches.length > 1
@@ -291,7 +292,9 @@ function renderLogin(root) {
 // ---------- cloud account / subscription status ----------
 async function refreshCloud() {
   if (!state.token || !state.user) return;
+  const wasOwner = !!(state.cloud && state.cloud.owner);
   try { state.cloud = await api('/cloud/status'); } catch { return; }
+  if (wasOwner !== !!state.cloud.owner) return render();
   updateBanner();
   const el = $('#subbar'); if (!el) return;
   const c = state.cloud;
