@@ -387,3 +387,33 @@ body.nocost .c-cost{display:none!important}
 .lmode button.on{background:#2563eb;color:#fff;border-color:#2563eb}
 .subbar{background:#fef3c7;color:#92400e;padding:8px 16px;font-size:13px;display:flex;gap:12px;align-items:center}
 .subbar.lock{background:#fee2e2;color:#991b1b;font-weight:700}
+
+/* sidebar: flyout panels + collapsible mini mode */
+.grp.fly .grphead .chev svg{width:16px;height:16px}
+.grphead.flyopen{outline:2px solid rgba(255,255,255,.6)}
+.collapse{margin-inline-start:auto;background:#16213a;color:#cbd5e1;border:1px solid #2a3a58;border-radius:9px;width:34px;height:34px;cursor:pointer;font-size:17px;line-height:1;flex-shrink:0}
+.collapse:hover{background:#22304f;color:#fff}
+.flyout{position:fixed;z-index:60;min-width:250px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;border-radius:16px;padding:10px;color:#fff;box-shadow:0 20px 50px rgba(2,6,23,.45);animation:flyin .15s ease-out}
+.flyout[hidden],#flyback[hidden]{display:none}
+@keyframes flyin{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+.flyhead{display:flex;align-items:center;gap:10px;padding:8px 12px 12px;font-weight:800;font-size:15px;border-bottom:1px solid rgba(255,255,255,.28);margin-bottom:8px}
+.flyhead svg,.flyout a svg{width:18px;height:18px;flex-shrink:0}
+.flyout a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;color:#fff;font-weight:600;font-size:14px;text-decoration:none;margin-bottom:3px}
+.flyout a:hover{background:rgba(255,255,255,.2)}
+.flyout a.active{background:rgba(255,255,255,.3);box-shadow:inset -3px 0 0 #fff}
+.flysep{border:0;border-top:1px solid rgba(255,255,255,.35);margin:8px 4px}
+#flyback{position:fixed;inset:0;z-index:50;background:rgba(2,6,23,.25)}
+@media(min-width:761px){
+  body.side-mini aside{width:70px}
+  body.side-mini aside .brand{flex-direction:column;padding:12px 6px;gap:8px}
+  body.side-mini aside .brand>div,body.side-mini .branchbox,body.side-mini .grpitems,body.side-mini .grphead span,body.side-mini .grphead .chev,body.side-mini .quicknav a span,body.side-mini .pinned a span,body.side-mini .usercard>div{display:none}
+  body.side-mini aside .brand .collapse{margin:0}
+  body.side-mini aside nav{padding:6px 8px}
+  body.side-mini .grphead{justify-content:center;padding:11px 0}
+  body.side-mini .quicknav{flex-direction:column}
+  body.side-mini .quicknav a{padding:11px 0}
+  body.side-mini .pinned{padding:0 8px}
+  body.side-mini .pinned a.pin{justify-content:center;padding:12px 0}
+  body.side-mini .usercard{flex-direction:column;padding:10px 6px;gap:8px}
+}
+@media(min-width:761px){body.side-mini .usercard{margin:6px 6px 12px}}

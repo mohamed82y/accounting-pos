@@ -121,6 +121,7 @@ const ICONS = {
   log: ic('<path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/>'),
   home: ic('<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>'),
   chev: ic('<path d="M6 9l6 6 6-6"/>'),
+  chevl: ic('<path d="M15 18l-6-6 6-6"/>'),
   trend: ic('<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'),
   book: ic('<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3V4zM5 17a3 3 0 013-3h11M9 8h6"/>'),
   down: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v10M8 13l4 4 4-4"/>'),
@@ -212,16 +213,19 @@ async function render() {
   document.body.classList.toggle('posmode', isPos);
   clearInterval(window._posClock);
   const OWNER_URL = 'https://mohamed82y.github.io/hisba/tools/owner_dashboard.html';
-  const link = r => `<a href="${r[0] === 'subs' ? OWNER_URL + '" target="_blank" rel="noopener' : '#/' + r[0]}" class="${r[0] === route[0] ? 'active' : ''}">${ICONS[r[2]]}<span>${r[1]}</span></a>`;
+  const link = r => `<a title="${r[1]}" href="${r[0] === 'subs' ? OWNER_URL + '" target="_blank" rel="noopener' : '#/' + r[0]}" class="${r[0] === route[0] ? 'active' : ''}">${ICONS[r[2]]}<span>${r[1]}</span></a>`;
   const byName = n => visible.find(r => r[0] === n);
   const openSet = lsGet('nav_open', {});
+  const FLY = new Set(['cash', 'reports', 'acct']); // these open a flyout panel instead of an accordion
+  let flyHtml = '';
   const grpHtml = NAV_GROUPS.map(g => {
     const items = g.items.map(byName).filter(Boolean);
     if (!items.length) return '';
-    if (g.single) return `<a href="#/${items[0][0]}" class="grphead ${g.cls} ${items[0][0] === route[0] ? 'active' : ''}">${ICONS[g.icon]}<span>${g.label}</span></a>`;
     const has = items.some(r => r[0] === route[0]);
+    flyHtml += `<div class="flyout no-print ${g.cls}" data-fly="${g.key}" hidden><div class="flyhead">${ICONS[g.icon]}<span>${g.label}</span></div>${items.map(r => (r[0] === 'cashops' ? '<hr class="flysep">' : '') + link(r)).join('')}</div>`;
+    if (FLY.has(g.key)) return `<div class="grp fly" data-k="${g.key}"><button type="button" title="${g.label}" class="grphead ${g.cls} ${has ? 'active' : ''}">${ICONS[g.icon]}<span>${g.label}</span><i class="chev">${ICONS.chevl}</i></button></div>`;
     const open = openSet[g.key] !== undefined ? openSet[g.key] : has;
-    return `<div class="grp ${open || has && openSet[g.key] === undefined ? 'open' : ''}" data-k="${g.key}"><button type="button" class="grphead ${g.cls}">${ICONS[g.icon]}<span>${g.label}</span><i class="chev">${ICONS.chev}</i></button><div class="grpitems">${items.map(link).join('')}</div></div>`;
+    return `<div class="grp ${open ? 'open' : ''}" data-k="${g.key}"><button type="button" title="${g.label}" class="grphead ${g.cls}">${ICONS[g.icon]}<span>${g.label}</span><i class="chev">${ICONS.chev}</i></button><div class="grpitems">${items.map(link).join('')}</div></div>`;
   }).join('');
   const exp = byName('expenses');
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, '/');
@@ -235,7 +239,7 @@ async function render() {
     ${isPos ? posBar : ''}
     <div id="app" class="${isPos ? 'posapp' : ''}">
       ${isPos ? '' : `<aside id="side">
-        <div class="brand"><span class="logo"><img src="icon.png" alt=""></span><div><b>${esc(state.settings.store_name)}</b><small>حِسبة .. لحساباتك تنمو</small></div></div>
+        <div class="brand"><span class="logo"><img src="icon.png" alt=""></span><div><b>${esc(state.settings.store_name)}</b><small>حِسبة .. لحساباتك تنمو</small></div><button type="button" id="collapse" class="collapse" title="تصغير / توسيع القائمة">☰</button></div>
         ${branchHtml ? `<div class="branchbox">${branchHtml}</div>` : `<div class="branchbox"><div class="branchname">${esc(state.branch?.name || '')}</div></div>`}
         <nav>
           <div class="quicknav">${byName('dashboard') ? `<a href="#/dashboard" class="qhome ${route[0] === 'dashboard' ? 'active' : ''}">${ICONS.home}<span>الرئيسية</span></a>` : ''}${byName('pos') ? `<a href="#/pos" class="qpos">${ICONS.cart}<span>POS</span></a>` : ''}</div>
@@ -243,7 +247,7 @@ async function render() {
         </nav>
         <div class="pinned">${exp ? `<a href="#/expenses" class="pin ${route[0] === 'expenses' ? 'active' : ''}">${ICONS.money}<span>المصاريف والإيرادات الأخرى</span></a>` : ''}</div>
         <div class="usercard"><span class="avatar">${esc((state.user.name || '?').slice(0, 1))}</span><div><b>${esc(state.user.name)}</b><small>${esc(roleName)}</small></div><button type="button" id="logout" title="خروج">${ICONS.out}</button></div>
-      </aside>`}
+      </aside>${flyHtml}<div id="flyback" hidden></div>`}
       <main id="main"><div id="offbar" class="offbar hidden"></div><div id="subbar" class="subbar hidden"></div>${isPos ? '' : `<div class="pagehead no-print"><h1>${route[1]}</h1><div class="headinfo">${headInfo}</div></div>`}<div id="page">جارٍ التحميل...</div></main>
     </div>`;
   if (isPos) {
@@ -252,9 +256,25 @@ async function render() {
     if ($('#custdisp')) $('#custdisp').onclick = () => window.open('display.html', 'hisba-display', 'width=1000,height=640');
     $('#logout2').onclick = async () => { try { await api('/logout', 'POST'); } catch { } logoutLocal(); };
   }
+  document.body.classList.toggle('side-mini', !!lsGet('side_mini', false));
+  const closeFly = () => { root.querySelectorAll('.flyout').forEach(f => f.hidden = true); const fb = $('#flyback'); if (fb) fb.hidden = true; root.querySelectorAll('.grphead.flyopen').forEach(x => x.classList.remove('flyopen')); };
+  const openFly = (key, btn) => {
+    const f = root.querySelector(`.flyout[data-fly="${key}"]`); if (!f) return;
+    const was = !f.hidden; closeFly(); if (was) return;
+    f.hidden = false; $('#flyback').hidden = false; btn.classList.add('flyopen');
+    const sb = $('#side').getBoundingClientRect(), r = btn.getBoundingClientRect();
+    f.style.right = (innerWidth <= 760 ? 8 : Math.max(8, innerWidth - sb.left + 8)) + 'px'; // phones: overlay the drawer (it is still sliding in)
+    f.style.top = Math.max(8, Math.min(r.top, innerHeight - f.offsetHeight - 8)) + 'px';
+  };
   root.querySelectorAll('.grphead[type=button]').forEach(b => b.onclick = () => {
-    const g = b.parentElement, o = lsGet('nav_open', {}); g.classList.toggle('open'); o[g.dataset.k] = g.classList.contains('open'); lsSet('nav_open', o);
+    const g = b.parentElement;
+    if (g.classList.contains('fly') || document.body.classList.contains('side-mini')) return openFly(g.dataset.k, b);
+    const o = lsGet('nav_open', {}); g.classList.toggle('open'); o[g.dataset.k] = g.classList.contains('open'); lsSet('nav_open', o);
   });
+  if ($('#flyback')) $('#flyback').onclick = closeFly;
+  root.querySelectorAll('.flyout').forEach(f => f.onclick = e => { if (e.target.closest('a[href]')) { closeFly(); $('#side')?.classList.remove('open'); } });
+  if (!window._flyEsc) { window._flyEsc = true; document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.flyout').forEach(f => f.hidden = true), document.querySelectorAll('#flyback').forEach(f => f.hidden = true); }); }
+  if ($('#collapse')) $('#collapse').onclick = () => { const m = !document.body.classList.contains('side-mini'); document.body.classList.toggle('side-mini', m); lsSet('side_mini', m); closeFly(); };
   $('#menu').onclick = () => $('#side')?.classList.toggle('open');
   if ($('#side')) $('#side').onclick = e => { if (e.target.closest('a[href]')) $('#side').classList.remove('open'); };
   if ($('#logout')) $('#logout').onclick = async () => { try { await api('/logout', 'POST'); } catch { } logoutLocal(); };
