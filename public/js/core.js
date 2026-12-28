@@ -72,11 +72,15 @@ function modal(title, bodyHtml, onSave, saveLabel = 'حفظ', opts = {}) {
 }
 const confirmBox = (msg, fn) => modal('تأكيد', `<p>${esc(msg)}</p>`, fn, 'نعم');
 
+// Cairo @font-face with absolute URLs (print windows are about:blank, relative urls would not resolve); files are served locally, so printing works offline too
+const FONT_CSS = () => ['400', '600', '700'].map(w => ['latin', 'arabic'].map(sub => `@font-face{font-family:'Cairo';font-weight:${w};src:url('${location.origin}/fonts/cairo-${sub}-${w}-normal.woff2') format('woff2');unicode-range:${sub === 'latin' ? 'U+0000-00FF,U+0131,U+2000-206F,U+20AC,U+2122,U+2212' : 'U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+FB50-FDFF,U+FE70-FEFC'}}`).join('')).join('');
+const POS_FONTS = { cairo: "'Cairo',sans-serif", segoe: "'Segoe UI',Tahoma,sans-serif", tahoma: "Tahoma,Arial,sans-serif" };
+const posFont = () => POS_FONTS[lsGet('pos_font', 'cairo')] || POS_FONTS.cairo;
 function printHtml(html, title = 'طباعة', extraCss = '') {
   const w = window.open('', '_blank', 'width=520,height=700');
   if (!w) return toast('اسمح بالنوافذ المنبثقة للطباعة', true);
   w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-    body{font-family:Tahoma,Arial,sans-serif;padding:12px;margin:0}table{width:100%;border-collapse:collapse}
+    ${FONT_CSS()}body{font-family:'Cairo',Tahoma,Arial,sans-serif;padding:12px;margin:0}table{width:100%;border-collapse:collapse}
     td,th{padding:4px;border-bottom:1px solid #ddd;text-align:right;font-size:13px}.totals div{display:flex;justify-content:space-between;padding:3px 0}
     .grand{font-weight:bold;font-size:17px;border-top:2px solid #000;margin-top:4px;padding-top:6px}
     .labels{display:flex;flex-wrap:wrap;gap:4px}.label{width:50mm;height:30mm;border:1px dashed #bbb;padding:1.5mm;text-align:center;overflow:hidden;page-break-inside:avoid;display:flex;flex-direction:column;justify-content:center}

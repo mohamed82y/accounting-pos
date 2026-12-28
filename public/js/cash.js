@@ -33,7 +33,7 @@ const VOUCHERS = {
   dsupp: { kind: 'discount_supplier', title: 'سند خصم مورد', hint: 'يخفّض المستحق للمورد بخصم مكتسب دون أي حركة في الصندوق.', party: 'supplier', method: false, color: '#6d28d9', bg: '#f5f3ff', btn: 'تسجيل الخصم' },
 };
 function printVoucher(v, label) {
-  printHtml(`<div style="font-family:Tahoma,Arial;max-width:420px;margin:auto;padding:10px;border:2px solid #333">
+  printHtml(`<div style="font-family:'Cairo',Tahoma,Arial;max-width:420px;margin:auto;padding:10px;border:2px solid #333">
     <h2 style="text-align:center;margin:0 0 6px">${esc(state.settings.store_name)}</h2><h3 style="text-align:center;margin:0 0 12px">${esc(label)} #${v.id}</h3>
     <p>التاريخ: ${esc((v.created_at || nowLocal()).slice(0, 16))}</p><p>${label.includes('مورد') || label === 'سند صرف' ? 'المورد' : 'العميل'}: <b>${esc(v.party)}</b></p>
     <p>المبلغ: <b>${money(v.amount)}</b></p>${v.note ? `<p>البيان: ${esc(v.note)}</p>` : ''}${v.method && v.method !== 'discount' ? `<p>الطريقة: ${v.method === 'bank' ? 'بنك / محفظة' : 'نقداً'}</p>` : ''}

@@ -1,10 +1,19 @@
+/* Cairo (SIL OFL 1.1, see fonts/OFL-Cairo.txt) is bundled locally so the UI looks the same offline */
+@font-face{font-family:'Cairo';font-style:normal;font-weight:400;font-display:swap;src:url('fonts/cairo-latin-400-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Cairo';font-style:normal;font-weight:400;font-display:swap;src:url('fonts/cairo-arabic-400-normal.woff2') format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC4,U+10EFC,U+1EE00-1EEFF}
+@font-face{font-family:'Cairo';font-style:normal;font-weight:600;font-display:swap;src:url('fonts/cairo-latin-600-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Cairo';font-style:normal;font-weight:600;font-display:swap;src:url('fonts/cairo-arabic-600-normal.woff2') format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC4,U+10EFC,U+1EE00-1EEFF}
+@font-face{font-family:'Cairo';font-style:normal;font-weight:700;font-display:swap;src:url('fonts/cairo-latin-700-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Cairo';font-style:normal;font-weight:700;font-display:swap;src:url('fonts/cairo-arabic-700-normal.woff2') format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC4,U+10EFC,U+1EE00-1EEFF}
+html,body,button,input,select,textarea,table,th,td,.rc{font-family:'Cairo',sans-serif}
+button,input,select,textarea{font-family:inherit}
 :root{
   --bg:#f4f6fb;--card:#fff;--text:#1e293b;--muted:#64748b;--line:#e8ecf3;
   --side:#1e293b;--side-hover:#334155;--primary:#2563eb;--danger:#dc2626;--ok:#16a34a;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+body{font-family:'Cairo',"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--text);font-size:15px}
 button,input,select,textarea{font:inherit;color:inherit}
 .hidden{display:none!important}
 
@@ -143,7 +152,7 @@ details summary{cursor:pointer;color:var(--primary);margin:6px 0}
 
 /* =====================  v2 redesign (colored sidebar, pills, dark POS)  ===================== */
 :root{--bg:#f1f4f9;--side:#0f1729;--primary:#2563eb;--radius:14px}
-body{font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif}
+body{font-family:'Cairo',"Segoe UI",Tahoma,sans-serif}
 #app{align-items:stretch}
 aside{width:272px;background:#0f1729;color:#e2e8f0;padding:0;overflow:hidden}
 aside .brand{padding:16px 16px 14px;gap:12px;justify-content:flex-start;border-bottom:1px solid #1e293b;font-size:15px}
@@ -456,3 +465,6 @@ aside nav{padding:4px 12px 6px}
 .dash .vbars{height:165px}
 @media(max-width:1100px){.dash .stats{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){.dash .stats.wide2{grid-template-columns:1fr}}
+
+/* POS font setting (Settings > POS screen) */
+body.posmode,body.posmode button,body.posmode input,body.posmode select,body.posmode textarea,body.posmode table{font-family:var(--posfont,'Cairo',sans-serif)}

@@ -14,7 +14,7 @@ function parseScaleBarcode(code, products) {
 
 // ---------- receipt design (cashier invoice) ----------
 const RECEIPT_CSS = `
-.rc{font-family:Tahoma,"Segoe UI",Arial,sans-serif;color:#111;font-size:12px;line-height:1.45;direction:rtl;background:#fff}
+.rc{font-family:'Cairo',Tahoma,"Segoe UI",Arial,sans-serif;color:#111;font-size:12px;line-height:1.45;direction:rtl;background:#fff}
 .rc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;margin-bottom:6px;border-bottom:2px solid #111}
 .rc-logo{width:46px;height:46px;border-radius:50%;flex-shrink:0}
 .rc-store{font-size:21px;font-weight:700;flex:1;text-align:center}
@@ -129,6 +129,7 @@ pages.pos = async function (el) {
   const allowNeg = () => state.settings.allow_negative_stock === '1';
   let grp = '';
   document.body.dataset.bg = lsGet('pos_bg', 'dark');
+  document.body.style.setProperty('--posfont', posFont());
   let mode = lsGet('pos_mode', 'barcode');
   const setMode = m => { mode = m; lsSet('pos_mode', m); document.querySelectorAll('.modes [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m)); $('#q').placeholder = m === 'barcode' ? 'امسح الباركود أو اكتبه واضغط Enter' : 'ابحث بالاسم أو الكود...'; drawGrid(); $('#q').focus(); };
   const shiftKey = 'pos_shift_' + (state.user && state.user.id);

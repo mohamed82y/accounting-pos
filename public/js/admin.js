@@ -26,6 +26,7 @@ pages.settings = async function (el) {
     <div class="panel"><h3>إعدادات شاشة الكاش (POS)</h3><div class="body">
       <div class="field"><label>وضع البحث الافتراضي</label><select id="posmode"><option value="barcode">باركود</option><option value="name">بحث بالاسم</option></select></div>
       <div class="field"><label>لون خلفية شاشة الكاش</label><select id="posbg"><option value="dark">داكن (افتراضي)</option><option value="blue">أزرق داكن</option><option value="green">أخضر داكن</option><option value="purple">بنفسجي داكن</option><option value="light">فاتح</option></select></div>
+      <div class="field"><label>خط شاشة الكاش</label><select id="posfont"><option value="cairo">Cairo (الافتراضي)</option><option value="segoe">Segoe UI</option><option value="tahoma">Tahoma</option></select></div>
       <p style="color:#64748b;font-size:12px">يُحفظ على هذا الجهاز فقط.</p></div></div>
     <div class="panel"><h3>العملات وأسعار الصرف</h3><div class="body">
       <p style="color:#64748b;font-size:13px;margin-top:0">سعر الصرف = كم ${esc(s.currency)} تساوي وحدة واحدة من العملة. مثال: دولار = 3.6</p>
@@ -34,6 +35,7 @@ pages.settings = async function (el) {
       <button class="btn" id="addc" style="margin-top:10px">+ عملة</button></div></div></div>`;
   $('#posmode').value = lsGet('pos_mode', 'barcode'); $('#posbg').value = lsGet('pos_bg', 'dark');
   $('#posmode').onchange = e => { lsSet('pos_mode', e.target.value); toast('تم الحفظ'); };
+  $('#posfont').value = lsGet('pos_font', 'cairo'); $('#posfont').onchange = e => { lsSet('pos_font', e.target.value); toast('تم الحفظ'); };
   $('#posbg').onchange = e => { lsSet('pos_bg', e.target.value); toast('تم الحفظ'); };
   const sy = await api('/sync').catch(() => null);
   if (sy) {
