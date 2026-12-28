@@ -262,9 +262,6 @@ async function render() {
     const f = root.querySelector(`.flyout[data-fly="${key}"]`); if (!f) return;
     const was = !f.hidden; closeFly(); if (was) return;
     f.hidden = false; $('#flyback').hidden = false; btn.classList.add('flyopen');
-    const sb = $('#side').getBoundingClientRect(), r = btn.getBoundingClientRect();
-    f.style.right = (innerWidth <= 760 ? 8 : Math.max(8, innerWidth - sb.left + 8)) + 'px'; // phones: overlay the drawer (it is still sliding in)
-    f.style.top = Math.max(8, Math.min(r.top, innerHeight - f.offsetHeight - 8)) + 'px';
   };
   root.querySelectorAll('.grphead[type=button]').forEach(b => b.onclick = () => {
     const g = b.parentElement;

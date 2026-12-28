@@ -417,3 +417,29 @@ body.nocost .c-cost{display:none!important}
   body.side-mini .usercard{flex-direction:column;padding:10px 6px;gap:8px}
 }
 @media(min-width:761px){body.side-mini .usercard{margin:6px 6px 12px}}
+
+/* flyout = full-height drawer at the far left of the screen */
+.flyout{left:0;right:auto!important;top:0!important;height:100vh;max-height:none;width:270px;min-width:0;border-radius:0 18px 18px 0;padding:14px 12px;animation:flyl .18s ease-out;box-shadow:8px 0 40px rgba(2,6,23,.5)}
+@keyframes flyl{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+.flyout.c-cash{background:#1E1B4B}.flyout.c-rep{background:#0F3D5E}.flyout.c-acct{background:#0b4a46}
+.flyout a{padding:10px 12px;font-size:14px}
+@media(max-width:760px){.flyout{width:min(270px,86vw)}}
+/* compact sidebar buttons */
+aside .brand{padding:10px 14px}
+.logo{width:40px;height:40px}
+.branchbox{padding:4px 16px}
+aside nav{padding:4px 12px 6px}
+.quicknav{margin-bottom:6px}.quicknav a{padding:7px 8px;font-size:12.5px}
+.grp{margin-bottom:4px}
+.grphead{padding:7px 12px;margin:0 0 4px;font-size:13.5px;border-radius:9px;gap:10px}
+.grphead svg{width:17px;height:17px}
+.grpitems{margin:0 0 4px}.grpitems a{padding:6px 12px;margin-bottom:1px;font-size:13px}
+.pinned{padding:0 12px}.pinned a.pin{padding:8px 12px;margin-bottom:4px;font-size:13px}
+.usercard{margin:4px 12px 10px;padding:7px 10px}
+@media(min-width:761px){
+  body.side-mini aside{width:68px}
+  body.side-mini aside .brand{padding:8px 4px}
+  body.side-mini .grphead{padding:8px 0}
+  body.side-mini .quicknav a{padding:8px 0}
+  body.side-mini .pinned a.pin{padding:9px 0}
+}
