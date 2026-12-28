@@ -106,3 +106,8 @@ CREATE TABLE IF NOT EXISTS supplier_payments(
   note TEXT DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
+
+-- stage 6: cloud (Supabase) state. Columns uuid / synced / owner_uid are added to the main tables by lib.js migrations
+-- (products, customers, suppliers, sales, purchases, returns, expenses, debt_payments, supplier_payments).
+CREATE TABLE IF NOT EXISTS cloud_state(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS sync_tombstones(tbl TEXT, uuid TEXT, deleted_at TEXT DEFAULT (datetime('now')), synced INTEGER DEFAULT 0, PRIMARY KEY(tbl,uuid));

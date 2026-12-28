@@ -382,3 +382,9 @@ body.posmode[data-bg=light] .btn.sec{background:#e2e8f0;color:#0f172a}
 .sw.mini{padding:0;justify-content:center}.sw.mini i{flex:0 0 40px;height:22px}.sw.mini i:after{width:16px;height:16px}.sw.mini input:checked+i:after{inset-inline-start:21px}
 .sw.mini input:disabled+i{opacity:.55;cursor:not-allowed}
 body.nocost .c-cost{display:none!important}
+
+/* stage 6 */
+.lmode{display:flex;gap:6px;margin-bottom:12px}.lmode button{flex:1;padding:8px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;font:inherit}
+.lmode button.on{background:#2563eb;color:#fff;border-color:#2563eb}
+.subbar{background:#fef3c7;color:#92400e;padding:8px 16px;font-size:13px;display:flex;gap:12px;align-items:center}
+.subbar.lock{background:#fee2e2;color:#991b1b;font-weight:700}

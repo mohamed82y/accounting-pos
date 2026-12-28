@@ -1,11 +1,11 @@
 'use strict';
 // Pushes a read-only snapshot of the shop to Supabase (table shop_data, row id=1)
 // in the format expected by public/owner.html (the owner's phone dashboard).
-const { db, tx, round2, addStock, setStock, getSettings, customerDebts, supplierBalances } = require('./lib');
+const { SYNC_TABLES, db, tx, round2, addStock, setStock, getSettings, customerDebts, supplierBalances } = require('./lib');
 
 db.exec('CREATE TABLE IF NOT EXISTS sync_config(key TEXT PRIMARY KEY, value TEXT)');
 const KEYS = ['url', 'key', 'email', 'password', 'auto', 'last_sync', 'last_error'];
-const cfg = () => Object.fromEntries(db.prepare('SELECT key,value FROM sync_config').all().map(r => [r.key, r.value]));
+const cfg = () => { const c = Object.fromEntries(db.prepare('SELECT key,value FROM sync_config').all().map(r => [r.key, r.value])); if (!c.url) c.url = process.env.SUPABASE_URL || ''; if (!c.key) c.key = process.env.SUPABASE_ANON_KEY || ''; return c; };
 const setCfg = (k, v) => db.prepare('INSERT INTO sync_config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v ?? ''));
 const day = s => String(s || '').slice(0, 10);
 
@@ -242,9 +242,132 @@ async function importPhone(apply, opts = {}) {
   return { applied: !!apply, ...sum, diffs: diffs.slice(0, 30), diffs_count: diffs.length };
 }
 
+
+// =====================================================================================
+// Stage 6: offline-first two-way sync into the per-user table `sync_records` (see supabase_setup.sql).
+// Push: every row with synced=0 (+ tombstones) is upserted as one JSON document per (user_id, tbl, uuid).
+// Pull: master data (products / customers / suppliers) changed on another device is applied locally.
+// The old snapshot push (shop_data row 2) and phone import (row 1, read-only) are untouched.
+// =====================================================================================
+const crypto = require('crypto');
+const cloud = require('./cloud');
+const REMOTE = 'sync_records';
+const CHILD = { sales: ['sale_items', 'sale_id'], purchases: ['purchase_items', 'purchase_id'], returns: ['return_items', 'return_id'] };
+const FK = { // local integer FK -> uuid of the referenced table, so documents are meaningful on other devices
+  sales: { customer_id: 'customers' }, purchases: { supplier_id: 'suppliers' }, returns: { sale_id: 'sales' },
+  debt_payments: { customer_id: 'customers' }, supplier_payments: { supplier_id: 'suppliers' },
+  sale_items: { product_id: 'products' }, purchase_items: { product_id: 'products' }, return_items: { product_id: 'products' },
+};
+const MASTERS = ['products', 'customers', 'suppliers'];
+const SKIP = new Set(['id', 'uuid', 'synced', 'owner_uid']);
+const colsOf = t => db.prepare(`PRAGMA table_info(${t})`).all().map(c => c.name);
+const deviceId = () => { let d = cloud.getState('device_id'); if (!d) { d = crypto.randomBytes(8).toString('hex'); cloud.setState('device_id', d); } return d; };
+const uuidOf = (t, id) => (id == null ? null : db.prepare(`SELECT uuid FROM ${t} WHERE id=?`).get(id)?.uuid || null);
+
+function docOf(t, row) {
+  const d = {};
+  for (const [k, v] of Object.entries(row)) { if (SKIP.has(k)) continue; const fk = (FK[t] || {})[k]; if (fk) d[k.replace(/_id$/, '_uuid')] = uuidOf(fk, v); else d[k] = v; }
+  if (CHILD[t]) {
+    const [ct, fkc] = CHILD[t];
+    d.items = db.prepare(`SELECT * FROM ${ct} WHERE ${fkc}=?`).all(row.id).map(it => { const o = {}; for (const [k, v] of Object.entries(it)) { if (k === 'id' || k === fkc) continue; const fk = (FK[ct] || {})[k]; if (fk) o[k.replace(/_id$/, '_uuid')] = uuidOf(fk, v); else o[k] = v; } return o; });
+  }
+  if (t === 'products') {
+    d.stock = db.prepare('SELECT branch_id,qty FROM stock WHERE product_id=?').all(row.id);
+    try { d.units = db.prepare('SELECT * FROM product_units WHERE product_id=?').all(row.id).map(u => { const { id, product_id, ...r } = u; return r; }); } catch { d.units = []; }
+  }
+  return d;
+}
+
+function pending() {
+  let n = 0;
+  for (const t of SYNC_TABLES) n += db.prepare(`SELECT COUNT(*) c FROM ${t} WHERE synced!=1`).get().c;
+  return n + db.prepare('SELECT COUNT(*) c FROM sync_tombstones WHERE synced=0').get().c;
+}
+
+let cloudRunning = false;
+async function cloudSync() {
+  const c = cloud.conf();
+  if (!c.url || !c.key || !c.email || !c.password) throw new Error('أكمل ربط الحساب السحابي أولاً');
+  if (cloud.readOnly()) throw new Error('الاشتراك منتهٍ: المزامنة متوقفة');
+  if (cloudRunning) throw new Error('المزامنة جارية');
+  cloudRunning = true;
+  const out = { pushed: 0, deleted: 0, pulled: 0, skipped: 0 };
+  try {
+    const sb = cloud.client(c);
+    const { data: a, error: ae } = await sb.auth.signInWithPassword({ email: c.email, password: c.password });
+    if (ae) throw new Error('فشل تسجيل الدخول: ' + ae.message);
+    const uid = a.user.id, dev = deviceId(), now = () => new Date().toISOString();
+    // ---- push ----
+    for (const t of SYNC_TABLES) {
+      for (;;) {
+        const rows = db.prepare(`SELECT * FROM ${t} WHERE synced=0 ORDER BY rowid LIMIT 200`).all();
+        if (!rows.length) break;
+        const ids = rows.map(r => r.id);
+        db.prepare(`UPDATE ${t} SET synced=2, owner_uid=? WHERE id IN (${ids.map(() => '?').join(',')})`).run(uid, ...ids); // in flight
+        const recs = rows.map(r => ({ user_id: uid, tbl: t, uuid: r.uuid, data: docOf(t, r), deleted: false, device: dev, updated_at: now() }));
+        const { error } = await sb.from(REMOTE).upsert(recs, { onConflict: 'user_id,tbl,uuid' });
+        if (error) { db.prepare(`UPDATE ${t} SET synced=0 WHERE synced=2`).run(); throw new Error('فشل الرفع (' + t + '): ' + error.message); }
+        db.prepare(`UPDATE ${t} SET synced=1 WHERE synced=2`).run(); // rows edited during the upload were reset to 0 by the trigger
+        out.pushed += rows.length;
+      }
+    }
+    const tombs = db.prepare('SELECT tbl,uuid FROM sync_tombstones WHERE synced=0').all();
+    if (tombs.length) {
+      const { error } = await sb.from(REMOTE).upsert(tombs.map(x => ({ user_id: uid, tbl: x.tbl, uuid: x.uuid, data: {}, deleted: true, device: dev, updated_at: now() })), { onConflict: 'user_id,tbl,uuid' });
+      if (error) throw new Error('فشل رفع الحذف: ' + error.message);
+      db.prepare('UPDATE sync_tombstones SET synced=1 WHERE synced=0').run(); out.deleted = tombs.length;
+    }
+    // ---- pull (master data from other devices) ----
+    let cursor = cloud.getState('pull_cursor') || '1970-01-01T00:00:00Z';
+    for (;;) {
+      const { data: recs, error } = await sb.from(REMOTE).select('tbl,uuid,data,deleted,updated_at,device').eq('user_id', uid).in('tbl', MASTERS).gt('updated_at', cursor).order('updated_at', { ascending: true }).limit(500);
+      if (error) throw new Error('فشل السحب: ' + error.message);
+      if (!recs.length) break;
+      for (const r of recs) { cursor = r.updated_at; if (r.device === dev) continue; applyRemote(r, uid, out); }
+      cloud.setState('pull_cursor', cursor);
+      if (recs.length < 500) break;
+    }
+    cloud.setState('last_cloud_sync', now()); cloud.setState('last_cloud_error', '');
+    return out;
+  } catch (e) { cloud.setState('last_cloud_error', e.message); throw e; }
+  finally { cloudRunning = false; }
+}
+
+function applyRemote(r, uid, out) {
+  const t = r.tbl; const cols = new Set(colsOf(t));
+  const row = db.prepare(`SELECT id,synced FROM ${t} WHERE uuid=?`).get(r.uuid);
+  if (r.deleted) {
+    if (row) { try { db.prepare(`DELETE FROM ${t} WHERE id=?`).run(row.id); db.prepare('DELETE FROM sync_tombstones WHERE tbl=? AND uuid=?').run(t, r.uuid); out.pulled++; } catch { out.skipped++; } }
+    return;
+  }
+  if (row && row.synced !== 1) { out.skipped++; return; } // local edit not pushed yet wins; it will overwrite the cloud copy on the next push
+  const d = r.data || {}, f = Object.keys(d).filter(k => cols.has(k) && !SKIP.has(k));
+  try {
+    tx(() => {
+      let id;
+      if (row) { if (f.length) db.prepare(`UPDATE ${t} SET ${f.map(k => k + '=?').join(',')},synced=3 WHERE id=?`).run(...f.map(k => d[k]), row.id); else db.prepare(`UPDATE ${t} SET synced=3 WHERE id=?`).run(row.id); id = row.id; }
+      else id = Number(db.prepare(`INSERT INTO ${t}(${[...f, 'uuid', 'synced', 'owner_uid'].join(',')}) VALUES(${[...f, 'uuid', 'synced', 'owner_uid'].map(() => '?').join(',')})`).run(...f.map(k => d[k]), r.uuid, 3, uid).lastInsertRowid);
+      db.prepare(`UPDATE ${t} SET synced=1 WHERE id=?`).run(id);
+      if (t === 'products' && Array.isArray(d.stock) && !row) for (const s of d.stock) setStock(id, s.branch_id, s.qty);
+    });
+    out.pulled++;
+  } catch { out.skipped++; } // e.g. duplicate barcode with a different local product
+}
+
+function cloudInfo() {
+  const g = k => cloud.getState(k);
+  return { pending: pending(), last_sync: g('last_cloud_sync'), last_error: g('last_cloud_error'), running: cloudRunning };
+}
+let autoTimer = null;
+function startCloudAuto() {
+  const tick = () => { const c = cloud.conf(); if (c.email && c.password && c.url && cfg().cloud_auto !== '0' && !cloudRunning) cloudSync().catch(() => {}); };
+  autoTimer = setInterval(tick, 60 * 1000); autoTimer.unref?.();
+}
+
 function startAuto() {
+  startCloudAuto(); cloud.startAuto();
   const t = setInterval(() => { if (cfg().auto === '1') pushNow().catch(() => {}); }, 5 * 60 * 1000);
   t.unref?.();
 }
 
-module.exports = { importPhone, inspectRemote, cfg, setCfg, KEYS, pushNow, startAuto, buildSnapshot };
+module.exports = { cloudSync, cloudInfo, startCloudAuto, pending, importPhone, inspectRemote, cfg, setCfg, KEYS, pushNow, startAuto, buildSnapshot };

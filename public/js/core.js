@@ -243,7 +243,7 @@ async function render() {
         <div class="pinned">${exp ? `<a href="#/expenses" class="pin ${route[0] === 'expenses' ? 'active' : ''}">${ICONS.money}<span>المصاريف والإيرادات الأخرى</span></a>` : ''}</div>
         <div class="usercard"><span class="avatar">${esc((state.user.name || '?').slice(0, 1))}</span><div><b>${esc(state.user.name)}</b><small>${esc(roleName)}</small></div><button type="button" id="logout" title="خروج">${ICONS.out}</button></div>
       </aside>`}
-      <main id="main"><div id="offbar" class="offbar hidden"></div>${isPos ? '' : `<div class="pagehead no-print"><h1>${route[1]}</h1><div class="headinfo">${headInfo}</div></div>`}<div id="page">جارٍ التحميل...</div></main>
+      <main id="main"><div id="offbar" class="offbar hidden"></div><div id="subbar" class="subbar hidden"></div>${isPos ? '' : `<div class="pagehead no-print"><h1>${route[1]}</h1><div class="headinfo">${headInfo}</div></div>`}<div id="page">جارٍ التحميل...</div></main>
     </div>`;
   if (isPos) {
     const tick = () => { const e = $('#pclock'); if (e) e.textContent = new Date().toLocaleTimeString('en-GB'); };
@@ -259,24 +259,48 @@ async function render() {
   if ($('#logout')) $('#logout').onclick = async () => { try { await api('/logout', 'POST'); } catch { } logoutLocal(); };
   const bs = $('#branchSel');
   if (bs) bs.onchange = () => { state.branch = state.branches.find(b => b.id === Number(bs.value)); lsSet('branch', state.branch.id); lastRoute = null; render(); };
-  updateBanner();
+  updateBanner(); refreshCloud();
   try { await pages[route[0]]($('#page')); }
   catch (e) { $('#page').innerHTML = `<p style="color:#dc2626">${esc(e.message)}</p>`; }
 }
 window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => setTimeout(refreshCloud, 300));
+
 
 function renderLogin(root) {
-  root.innerHTML = `<div class="login"><form id="lf"><img src="icon.png" alt="" style="display:block;width:96px;height:96px;margin:0 auto 6px"><h1>حِسبة</h1><p style="text-align:center;color:#64748b;margin:-8px 0 16px">تسجيل الدخول</p>
-    <div class="field"><label>اسم المستخدم</label><input name="username" autocomplete="username" required autofocus></div>
+  root.innerHTML = `<div class="login"><form id="lf"><img src="icon.png" alt="" style="display:block;width:96px;height:96px;margin:0 auto 6px"><h1>حِسبة</h1><p style="text-align:center;color:#64748b;margin:-8px 0 12px">تسجيل الدخول</p>
+    <div class="lmode"><button type="button" class="on" data-m="local">دخول محلي</button><button type="button" data-m="cloud">حساب السحابة</button></div>
+    <div class="field"><label id="l1">اسم المستخدم</label><input name="username" autocomplete="username" required autofocus></div>
     <div class="field"><label>كلمة المرور</label><input name="password" type="password" autocomplete="current-password" required></div>
     <button class="btn" style="width:100%">دخول</button></form></div>`;
+  let mode = 'local';
+  root.querySelectorAll('.lmode button').forEach(b => b.onclick = () => {
+    mode = b.dataset.m; root.querySelectorAll('.lmode button').forEach(x => x.classList.toggle('on', x === b));
+    const i = $('#lf [name=username]'); i.name = mode === 'cloud' ? 'email' : 'username'; i.type = mode === 'cloud' ? 'email' : 'text'; i.dir = mode === 'cloud' ? 'ltr' : '';
+    $('#l1').textContent = mode === 'cloud' ? 'البريد الإلكتروني (حساب Supabase)' : 'اسم المستخدم';
+  });
   $('#lf').onsubmit = guard(async e => {
     e.preventDefault();
-    const r = await api('/login', 'POST', Object.fromEntries(new FormData(e.target)));
+    const r = await api(mode === 'cloud' ? '/cloud/login' : '/login', 'POST', Object.fromEntries(new FormData(e.target)));
     state.token = r.token; try { localStorage.setItem('token', r.token); } catch { }
     state.user = null; lastRoute = null; render();
   });
 }
+
+
+// ---------- cloud account / subscription status ----------
+async function refreshCloud() {
+  if (!state.token || !state.user) return;
+  try { state.cloud = await api('/cloud/status'); } catch { return; }
+  updateBanner();
+  const el = $('#subbar'); if (!el) return;
+  const c = state.cloud;
+  let msg = '', cls = 'subbar';
+  if (c.linked && c.enforce && c.readonly) { msg = 'انتهى الاشتراك — البرنامج في وضع المعاينة والتصدير فقط (البيع والإضافة والتعديل مقفلة). جدّد الاشتراك ثم افتح الإعدادات > السحابة > «تحقق من الاشتراك».'; cls += ' lock'; }
+  else if (c.linked && c.plan === 'trial' && c.end) { const d = Math.ceil((new Date(c.end) - Date.now()) / 864e5); if (d >= 0 && d <= 30) msg = `نسخة تجريبية • باقي ${d} يوم`; }
+  el.className = cls + (msg ? '' : ' hidden'); el.textContent = msg;
+}
+setInterval(refreshCloud, 30000);
 
 // ---------- offline mode: queue of sales waiting for the server ----------
 const getQueue = () => lsGet('pending_sales', []);
@@ -291,7 +315,9 @@ function updateBanner() {
   const q0 = getQueue(), pill = $('#syncpill');
   if (pill) {
     pill.className = 'pill sync ' + (state.offline ? 'off' : q0.length ? 'wait' : 'on');
-    pill.innerHTML = `<i class="dot"></i>` + (state.offline ? 'غير متصل' : q0.length ? `${q0.length} بانتظار المزامنة` : 'متصل • تمت المزامنة');
+    const cl = state.cloud, cp = cl && cl.linked ? cl.pending || 0 : 0;
+    pill.className = 'pill sync ' + (state.offline ? 'off' : (q0.length || cp) ? 'wait' : 'on');
+    pill.innerHTML = `<i class="dot"></i>` + (state.offline ? (cl && cl.linked ? `أوفلاين • ${cp + q0.length} بانتظار المزامنة` : 'غير متصل') : (q0.length + cp) ? `${q0.length + cp} بانتظار المزامنة` : 'متصل • تمت المزامنة');
   }
   const el = $('#offbar'); if (!el) return;
   const q = getQueue(), failed = q.filter(s => s.error).length;

@@ -247,7 +247,23 @@ function branchScope(req) {
 }
 const todayStr = () => new Date().toLocaleDateString('sv');
 
+
+// ---- stage 6: cloud sync columns (uuid / synced / owner_uid) + dirty-tracking triggers ----
+// NOTE: sales/purchases already have user_id = LOCAL cashier, so the cloud account isolation column is owner_uid.
+const SYNC_TABLES = ['products', 'customers', 'suppliers', 'sales', 'purchases', 'returns', 'expenses', 'debt_payments', 'supplier_payments'];
+db.exec(`CREATE TABLE IF NOT EXISTS cloud_state(key TEXT PRIMARY KEY, value TEXT)`);
+db.exec(`CREATE TABLE IF NOT EXISTS sync_tombstones(tbl TEXT, uuid TEXT, deleted_at TEXT DEFAULT (datetime('now')), synced INTEGER DEFAULT 0, PRIMARY KEY(tbl,uuid))`);
+for (const t of SYNC_TABLES) {
+  if (!db.prepare('SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=?').get(t)) continue;
+  addColumn(t, 'uuid', 'TEXT'); addColumn(t, 'synced', 'INTEGER DEFAULT 0'); addColumn(t, 'owner_uid', 'TEXT');
+  db.exec(`UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE uuid IS NULL OR uuid=''`);
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_${t}_uuid ON ${t}(uuid)`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_uuid AFTER INSERT ON ${t} WHEN NEW.uuid IS NULL OR NEW.uuid='' BEGIN UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE rowid=NEW.rowid; END`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_dirty AFTER UPDATE ON ${t} WHEN NEW.synced IS OLD.synced BEGIN UPDATE ${t} SET synced=0 WHERE rowid=NEW.rowid; END`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_del AFTER DELETE ON ${t} WHEN OLD.uuid IS NOT NULL BEGIN INSERT OR REPLACE INTO sync_tombstones(tbl,uuid,synced) VALUES('${t}',OLD.uuid,0); END`);
+}
+
 module.exports = {
-  db, DB_FILE, round2, r3, bad, wrap, tx, hashPassword, checkPassword, getSettings,
+  SYNC_TABLES, db, DB_FILE, round2, r3, bad, wrap, tx, hashPassword, checkPassword, getSettings,
   ROLES, PERM_CATALOG, ALL_PERMS, loadRoles, clearPermCache: () => permCache.clear(), can, permsOf, need, getStock, addStock, setStock, serialLog, customerDebts, supplierBalances, currencyRate, todayStr, branchScope,
 };

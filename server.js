@@ -2,12 +2,23 @@
 const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
+try { process.loadEnvFile(path.join(__dirname, '.env')); } catch { }
 const L = require('./lib');
 const { db, wrap, bad, can, permsOf, need, getSettings, checkPassword, ROLES } = L;
 
 const PORT = process.env.PORT || 3000;
 const app = express();
 app.use(express.json({ limit: '2mb' }));
+
+
+// subscription ended (and enforcement is on): view / export only, no writes
+const cloudGate = require('./cloud');
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  if (/^\/(login|logout|cloud\/)/.test(req.path)) return next();
+  if (cloudGate.readOnly()) return res.status(402).json({ error: 'انتهى الاشتراك: البرنامج في وضع المعاينة والتصدير فقط. جدّد الاشتراك للمتابعة.', code: 'sub_expired' });
+  next();
+});
 
 const sessions = new Map(); // token -> { user, exp }
 const SESSION_MS = 1000 * 60 * 60 * 12;
@@ -51,12 +62,16 @@ app.post('/api/login', (req, res) => {
     audit({ username: String(username || '') }, null, 'محاولة دخول فاشلة', '', 401);
     return res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
   }
+  res.json(makeSession(u, 'تسجيل دخول'));
+});
+function makeSession(u, label) {
   const token = crypto.randomBytes(32).toString('hex');
   const user = { id: u.id, username: u.username, name: u.name, role: u.role, branch_id: u.branch_id || 1 };
   sessions.set(token, { user, exp: Date.now() + SESSION_MS });
-  audit(user, user.branch_id, 'تسجيل دخول');
-  res.json({ token, user });
-});
+  audit(user, user.branch_id, label);
+  return { token, user };
+}
+app.locals.makeSession = makeSession;
 
 function branchOf(req) {
   const h = Number(req.headers['x-branch']);
@@ -95,6 +110,7 @@ require('./routes/catalog')(app, auth);
 require('./routes/sales')(app, auth);
 require('./routes/finance')(app, auth);
 require('./routes/admin')(app, auth);
+require('./routes/cloud')(app, auth);
 require('./routes/cash')(app, auth); require('./routes/accounting')(app, auth); require('./routes/stockdocs')(app, auth); require('./routes/quotes')(app, auth); require('./routes/preturns')(app, auth);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'غير موجود' }));
