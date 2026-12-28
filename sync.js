@@ -6,7 +6,7 @@ const { SYNC_TABLES, db, tx, round2, addStock, setStock, getSettings, customerDe
 
 db.exec('CREATE TABLE IF NOT EXISTS sync_config(key TEXT PRIMARY KEY, value TEXT)');
 const KEYS = ['url', 'key', 'email', 'password', 'auto', 'last_sync', 'last_error'];
-const cfg = () => { const c = Object.fromEntries(db.prepare('SELECT key,value FROM sync_config').all().map(r => [r.key, r.value])); if (!c.url) c.url = process.env.SUPABASE_URL || ''; if (!c.key) c.key = process.env.SUPABASE_ANON_KEY || ''; return c; };
+const cfg = () => { const c = Object.fromEntries(db.prepare('SELECT key,value FROM sync_config').all().map(r => [r.key, r.value])); const D = require('./cloud').DEFAULTS; if (!c.url) c.url = process.env.SUPABASE_URL || D.url; if (!c.key) c.key = process.env.SUPABASE_ANON_KEY || D.key; return c; };
 const setCfg = (k, v) => db.prepare('INSERT INTO sync_config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v ?? ''));
 const day = s => String(s || '').slice(0, 10);
 

@@ -11,9 +11,11 @@ const setCfg = (k, v) => db.prepare('INSERT INTO sync_config(key,value) VALUES(?
 const getState = k => db.prepare('SELECT value FROM cloud_state WHERE key=?').get(k)?.value || null;
 const setState = (k, v) => db.prepare('INSERT INTO cloud_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
 
+// Built-in defaults (public project URL + publishable key; safe to ship) used when neither settings nor .env provide values
+const DEFAULTS = { url: 'https://qfplzujpskqudeqmoxth.supabase.co', key: 'sb_publishable_MPTCKMD-2o5mA8QjqTq7xQ_2C0t-jWP' };
 const conf = () => ({
-  url: (getCfg('url') || process.env.SUPABASE_URL || '').replace(/\/+$/, ''),
-  key: getCfg('key') || process.env.SUPABASE_ANON_KEY || '',
+  url: (getCfg('url') || process.env.SUPABASE_URL || DEFAULTS.url).replace(/\/+$/, ''),
+  key: getCfg('key') || process.env.SUPABASE_ANON_KEY || DEFAULTS.key,
   email: getCfg('email').trim(), password: getCfg('password'),
 });
 const client = (c = conf()) => createClient(c.url, c.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
@@ -158,4 +160,4 @@ function startAuto() {
   setTimeout(tick, 3000).unref?.();
 }
 
-module.exports = { listSubs, updateSub, conf, client, checkOnline, checkLocal, login, status, readOnly, enforce, setCfg, getCfg, getState, setState, startAuto, isNet };
+module.exports = { DEFAULTS, listSubs, updateSub, conf, client, checkOnline, checkLocal, login, status, readOnly, enforce, setCfg, getCfg, getState, setState, startAuto, isNet };

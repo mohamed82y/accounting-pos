@@ -171,7 +171,7 @@ const ROUTES = [
   ['settings', 'الإعدادات والعملات', 'gear', 'settings'],
   ['users', 'المستخدمين والصلاحيات', 'shield', 'users'],
   ['audit', 'سجل الرقابة', 'log', '*'],
-  ['subs', 'إدارة الاشتراكات (المالك)', 'users', 'cloud_owner'],
+  ['subs', 'لوحة المالك (إدارة الاشتراكات)', 'users', 'cloud_owner'],
 ];
 const NAV_GROUPS = [
   { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['newsale', 'newquote', 'quotes', 'invoices', 'customers', 'debts'] },
@@ -212,7 +212,8 @@ async function render() {
   const isPos = route[0] === 'pos';
   document.body.classList.toggle('posmode', isPos);
   clearInterval(window._posClock);
-  const link = r => `<a href="#/${r[0]}" class="${r[0] === route[0] ? 'active' : ''}">${ICONS[r[2]]}<span>${r[1]}</span></a>`;
+  const OWNER_URL = 'https://mohamed82y.github.io/hisba/tools/owner_dashboard.html';
+  const link = r => `<a href="${r[0] === 'subs' ? OWNER_URL + '" target="_blank" rel="noopener' : '#/' + r[0]}" class="${r[0] === route[0] ? 'active' : ''}">${ICONS[r[2]]}<span>${r[1]}</span></a>`;
   const byName = n => visible.find(r => r[0] === n);
   const openSet = lsGet('nav_open', {});
   const grpHtml = NAV_GROUPS.map(g => {
