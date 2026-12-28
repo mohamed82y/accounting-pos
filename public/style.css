@@ -468,3 +468,23 @@ aside nav{padding:4px 12px 6px}
 
 /* POS font setting (Settings > POS screen) */
 body.posmode,body.posmode button,body.posmode input,body.posmode select,body.posmode textarea,body.posmode table{font-family:var(--posfont,'Cairo',sans-serif)}
+
+/* stage 8: table headers, compact one-row payment buttons, quick-add, font weights */
+thead th{background:#1E293B;color:#fff;font-weight:700;border-bottom:0}
+.rc-t thead th,.rc thead th{background:#eee;color:#111}
+label{font-weight:600}
+.stat .num,.stat .lbl,.panel h3,.grand,.totals b,.sumrow.total,.inv-total b{font-weight:700}
+td,th,.stat .num,.num,input[type=number],.hbar b,.sumrow b,.grand{font-variant-numeric:tabular-nums}
+.qrow{display:flex;gap:6px;align-items:stretch}.qrow input{flex:1;min-width:0}
+.qadd{width:38px;padding:0;font-size:20px;font-weight:700;line-height:1;flex-shrink:0;border-radius:9px}
+.inv-pay:not(.pr3){grid-template-columns:repeat(5,1fr)!important;gap:6px}
+.inv-pay:not(.pr3) .paybtn{padding:7px 2px;gap:4px;font-size:11px;line-height:1.25;text-align:center;min-width:0}
+.inv-pay:not(.pr3) .paybtn .pi{width:18px;height:18px}
+
+/* compact invoice summary: payment fields + save button visible without scrolling */
+.inv-side .body{padding:8px 14px 12px}
+.inv-side .field{margin-bottom:6px}.inv-side .field label{margin-bottom:3px;font-size:12.5px}
+.inv-side input,.inv-side select{padding:6px 10px;min-height:0}
+.inv-side .sumrow{padding:3px 0;font-size:13.5px}.inv-side .sumrow.big{font-size:19px;padding:5px 0}
+.inv-side .btn{padding:9px 12px}
+.inv-side h4,.inv-side .paylabel{margin:6px 0 4px;font-size:12.5px}

@@ -34,8 +34,8 @@ function invoiceScreen(kind) {
         </div></div>
         <div class="panel"><div class="body">
           <div class="row" style="grid-template-columns:1fr 1fr">
-            <div class="field"><label>بحث بالباركود (Enter)</label><input id="bcq" placeholder="امسح الباركود أو اكتبه"></div>
-            <div class="field" style="position:relative"><label>بحث بالاسم</label><input id="nmq" placeholder="اكتب اسم الصنف..." autocomplete="off"><div id="sugg" class="sugg hidden"></div></div>
+            <div class="field"><label>بحث بالباركود (Enter)</label><div class="qrow"><input id="bcq" placeholder="امسح الباركود أو اكتبه">${hasPerm('products.edit') ? '<button type="button" class="btn sm qadd" title="إضافة صنف جديد">+</button>' : ''}</div></div>
+            <div class="field" style="position:relative"><label>بحث بالاسم</label><div class="qrow"><input id="nmq" placeholder="اكتب اسم الصنف..." autocomplete="off">${hasPerm('products.edit') ? '<button type="button" class="btn sm qadd" title="إضافة صنف جديد">+</button>' : ''}</div><div id="sugg" class="sugg hidden"></div></div>
           </div>
         </div>
         <div class="tablewrap"><table><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>${isSale ? 'السعر' : 'التكلفة'}</th>${showDisc ? '<th>الخصم</th>' : ''}<th>الإجمالي</th>${showExp ? `<th>${kind === 'sale' ? 'الصلاحية' : 'تاريخ الصلاحية'}</th>` : ''}<th></th></tr></thead><tbody id="lb"></tbody></table></div></div>
@@ -120,6 +120,20 @@ function invoiceScreen(kind) {
       draw();
     };
     const findBarcode = c => products.find(p => p.barcode === c || p.plu === c) || products.find(p => p.units.some(u => u.barcode === c));
+    // quick "+" : add a new product without leaving the invoice
+    el.querySelectorAll('.qadd').forEach(b => b.onclick = () => {
+      const seed = ($('#nmq').value || '').trim();
+      modal('إضافة صنف جديد', `<div class="field"><label>اسم الصنف</label><input name="name" value="${esc(seed)}" required></div>
+        <div class="field"><label>الباركود</label><div class="qrow"><input name="barcode" id="qbc" value="${esc(/^\d{4,}$/.test(($('#bcq').value || '').trim()) ? $('#bcq').value.trim() : '')}"><button type="button" class="btn sec sm" id="qgen">توليد</button></div></div>
+        <div class="row">${hasPerm('see_cost') ? '<div class="field"><label>سعر التكلفة</label><input name="cost" type="number" step="0.0001" min="0" value="0"></div>' : ''}<div class="field"><label>سعر البيع</label><input name="price" type="number" step="0.01" min="0" value="0"></div></div>
+        <div class="row"><div class="field"><label>الوحدة</label><input name="base_unit" value="قطعة"></div><div class="field"><label>الكمية الحالية</label><input name="qty" type="number" step="any" min="0" value="0"></div></div>`,
+        async d => {
+          const r = await api('/products', 'POST', { ...d, cost: Number(d.cost) || 0, price: Number(d.price) || 0, qty: Number(d.qty) || 0, units: [] });
+          const fresh = await api('/products'); products.splice(0, products.length, ...fresh); byId.clear(); fresh.forEach(p => byId.set(p.id, p));
+          const np = byId.get(r.id); toast('تمت إضافة الصنف'); $('#nmq').value = ''; $('#sugg').classList.add('hidden'); if (np) await add(np);
+        });
+      const g = $('#qgen'); if (g) g.onclick = guard(async () => { $('#qbc').value = (await api('/barcode/next')).barcode; });
+    });
     $('#bcq').onkeydown = e => {
       if (e.key !== 'Enter') return; e.preventDefault(); const c = e.target.value.trim(); if (!c) return;
       const p = findBarcode(c); e.target.value = ''; if (!p) return toast('لا يوجد منتج بهذا الباركود', true);
