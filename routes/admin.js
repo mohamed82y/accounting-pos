@@ -29,7 +29,7 @@ module.exports = (app, auth) => {
 
   // ---------- settings ----------
   app.get('/api/settings', auth, wrap((req, res) => res.json(getSettings())));
-  app.put('/api/settings', auth, adminOnly, wrap((req, res) => {
+  app.put('/api/settings', auth, need('settings'), wrap((req, res) => {
     const allowed = ['store_name', 'currency', 'low_stock_default', 'expiry_days', 'receipt_footer', 'phone_country_code', 'scale_prefix', 'scale_mode', 'store_address', 'store_phone', 'receipt_paper', 'allow_negative_stock', 'tax_enabled', 'tax_rate', 'enforce_credit'];
     if ('receipt_paper' in req.body && !['80', 'a5'].includes(req.body.receipt_paper)) throw bad('حجم ورق غير صحيح');
     if ('allow_negative_stock' in req.body) req.body.allow_negative_stock = String(req.body.allow_negative_stock) === '1' ? '1' : '0';
@@ -62,14 +62,53 @@ module.exports = (app, auth) => {
     res.json({ ok: true });
   }));
 
-  // ---------- users ----------
-  app.get('/api/users', auth, adminOnly, wrap((req, res) => {
-    res.json(db.prepare('SELECT u.id,u.username,u.name,u.role,u.active,u.branch_id,b.name branch FROM users u LEFT JOIN branches b ON b.id=u.branch_id ORDER BY u.id').all());
+  // ---------- users & roles ----------
+  const L2 = require('../lib'); const usersPerm = need('users');
+  const isAdminReq = req => L2.can(req.user, '*');
+  const cleanPerms = (list, req) => {
+    if (!Array.isArray(list)) throw bad('قائمة الصلاحيات غير صحيحة');
+    const out = [...new Set(list.map(String))].filter(p => L2.ALL_PERMS.includes(p));
+    if (!isAdminReq(req)) { const mine = L2.permsOf(req.user); for (const p of out) if (!mine.includes(p)) throw bad('لا يمكنك منح صلاحية لا تملكها: ' + p); }
+    return out;
+  };
+  const dropRoleSessions = (roleKey, req) => { for (const u of db.prepare('SELECT id FROM users WHERE role=?').all(roleKey)) if (u.id !== req.user.id) req.app.locals.dropSessions?.(u.id); };
+  app.get('/api/roles', auth, usersPerm, wrap((req, res) => {
+    const cnt = Object.fromEntries(db.prepare('SELECT role,COUNT(*) n FROM users WHERE active=1 GROUP BY role').all().map(r => [r.role, r.n]));
+    res.json({ catalog: L2.PERM_CATALOG, roles: Object.entries(ROLES).map(([key, r]) => ({ key, label: r.label, perms: r.perms, builtin: r.builtin, users: cnt[key] || 0 })) });
   }));
-  app.post('/api/users', auth, adminOnly, wrap((req, res) => {
+  app.post('/api/roles', auth, usersPerm, wrap((req, res) => {
+    const label = String(req.body.label || '').trim(); if (!label) throw bad('اكتب اسم الدور');
+    if (Object.values(ROLES).some(r => r.label === label)) throw bad('يوجد دور بنفس الاسم');
+    const perms = cleanPerms(req.body.perms || [], req);
+    const key = 'role_' + Date.now().toString(36);
+    db.prepare('INSERT INTO roles(key,label,perms,builtin) VALUES(?,?,?,0)').run(key, label, JSON.stringify(perms));
+    L2.loadRoles(); res.json({ key });
+  }));
+  app.put('/api/roles/:key', auth, usersPerm, wrap((req, res) => {
+    const key = req.params.key, r = ROLES[key]; if (!r) throw bad('الدور غير موجود');
+    if (key === 'admin') throw bad('دور مدير النظام ثابت ولا يمكن تعديله');
+    if (!isAdminReq(req) && r.perms.includes('*')) throw bad('غير مصرح');
+    const label = req.body.label == null ? r.label : String(req.body.label).trim(); if (!label) throw bad('اكتب اسم الدور');
+    if (Object.entries(ROLES).some(([k, x]) => k !== key && x.label === label)) throw bad('يوجد دور بنفس الاسم');
+    const perms = req.body.perms == null ? r.perms : cleanPerms(req.body.perms, req);
+    db.prepare('UPDATE roles SET label=?,perms=? WHERE key=?').run(label, JSON.stringify(perms), key);
+    L2.loadRoles(); dropRoleSessions(key, req); res.json({ ok: true });
+  }));
+  app.delete('/api/roles/:key', auth, usersPerm, wrap((req, res) => {
+    const r = ROLES[req.params.key]; if (!r) throw bad('الدور غير موجود');
+    if (r.builtin) throw bad('لا يمكن حذف دور أساسي');
+    if (db.prepare('SELECT 1 FROM users WHERE role=?').get(req.params.key)) throw bad('هناك مستخدمون على هذا الدور، انقلهم لدور آخر أولاً');
+    db.prepare('DELETE FROM roles WHERE key=?').run(req.params.key); L2.loadRoles(); res.json({ ok: true });
+  }));
+  app.get('/api/users', auth, usersPerm, wrap((req, res) => {
+    res.json(db.prepare('SELECT u.id,u.username,u.name,u.role,u.active,u.branch_id,u.perms,b.name branch FROM users u LEFT JOIN branches b ON b.id=u.branch_id ORDER BY u.id').all()
+      .map(u => ({ ...u, custom: !!u.perms, perms: u.perms ? JSON.parse(u.perms) : null, effective: u.perms ? JSON.parse(u.perms) : (ROLES[u.role] || { perms: [] }).perms })));
+  }));
+  const guardRole = (req, role) => { if (role && ROLES[role] && ROLES[role].perms.includes('*') && !isAdminReq(req)) throw Object.assign(bad('غير مصرح بمنح دور المدير'), { status: 403 }); };
+  app.post('/api/users', auth, usersPerm, wrap((req, res) => {
     const { username, name, password, role = 'cashier', branch_id = 1 } = req.body || {};
     if (!username || !name || !password || String(password).length < 6) throw bad('أكمل البيانات (كلمة المرور 6 أحرف على الأقل)');
-    if (!ROLES[role]) throw bad('صلاحية غير صحيحة');
+    if (!ROLES[role]) throw bad('صلاحية غير صحيحة'); guardRole(req, role);
     if (!db.prepare('SELECT 1 FROM branches WHERE id=? AND active=1').get(Number(branch_id))) throw bad('فرع غير صحيح');
     try {
       const r = db.prepare('INSERT INTO users(username,name,password_hash,role,branch_id) VALUES(?,?,?,?,?)')
@@ -77,16 +116,25 @@ module.exports = (app, auth) => {
       res.json({ id: Number(r.lastInsertRowid) });
     } catch (e) { if (/UNIQUE/.test(e.message)) throw bad('اسم المستخدم موجود مسبقاً'); throw e; }
   }));
-  app.put('/api/users/:id', auth, adminOnly, wrap((req, res) => {
+  app.put('/api/users/:id', auth, usersPerm, wrap((req, res) => {
     const { name, role, active, password, branch_id } = req.body || {};
     const id = Number(req.params.id);
-    if (id === req.user.id && (active === 0 || active === false || (role && role !== 'admin')))
+    const target = db.prepare('SELECT role FROM users WHERE id=?').get(id); if (!target) throw bad('مستخدم غير موجود');
+    if (ROLES[target.role] && ROLES[target.role].perms.includes('*') && !isAdminReq(req)) throw Object.assign(bad('غير مصرح بتعديل حساب مدير'), { status: 403 });
+    if (id === req.user.id && (active === 0 || active === false || (role && role !== target.role)))
       throw bad('لا يمكنك تعطيل حسابك أو تغيير صلاحيتك');
-    if (role && !ROLES[role]) throw bad('صلاحية غير صحيحة');
+    if (role && !ROLES[role]) throw bad('صلاحية غير صحيحة'); guardRole(req, role);
     if (branch_id != null && !db.prepare('SELECT 1 FROM branches WHERE id=? AND active=1').get(Number(branch_id))) throw bad('فرع غير صحيح');
+    let custom;
+    if ('perms' in (req.body || {})) {
+      if (id === req.user.id) throw bad('لا يمكنك تغيير صلاحيات حسابك بنفسك');
+      custom = req.body.perms === null ? null : cleanPerms(req.body.perms, req);
+      if (custom && custom.includes('*')) throw bad('غير مسموح');
+    }
     tx(() => {
       if (name) db.prepare('UPDATE users SET name=? WHERE id=?').run(name, id);
       if (role) db.prepare('UPDATE users SET role=? WHERE id=?').run(role, id);
+      if (custom !== undefined) db.prepare('UPDATE users SET perms=? WHERE id=?').run(custom === null ? null : JSON.stringify(custom), id);
       if (branch_id != null) db.prepare('UPDATE users SET branch_id=? WHERE id=?').run(Number(branch_id), id);
       if (active != null) db.prepare('UPDATE users SET active=? WHERE id=?').run(active ? 1 : 0, id);
       if (password) {
@@ -94,6 +142,7 @@ module.exports = (app, auth) => {
         db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hashPassword(String(password)), id);
       }
     });
+    L2.clearPermCache();
     if (id !== req.user.id) req.app.locals.dropSessions?.(id); // force re-login so new role/branch applies
     res.json({ ok: true });
   }));

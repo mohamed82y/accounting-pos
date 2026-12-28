@@ -80,7 +80,7 @@ app.post('/api/logout', auth, (req, res) => { sessions.delete(req.token); res.js
 app.get('/api/me', auth, wrap((req, res) => {
   const branches = db.prepare('SELECT id,name FROM branches WHERE active=1 ORDER BY id').all();
   res.json({
-    user: req.user, settings: getSettings(), perms: permsOf(req.user), branches,
+    user: { ...req.user, role: (db.prepare('SELECT role FROM users WHERE id=?').get(req.user.id) || {}).role || req.user.role }, settings: getSettings(), perms: permsOf(req.user), branches,
     branch: branches.find(b => b.id === req.branchId) || branches[0],
     roles: Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [k, v.label])),
   });

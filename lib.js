@@ -156,14 +156,50 @@ if (!db.prepare("SELECT 1 FROM settings WHERE key='rename_hisba'").get()) {
 const getSettings = () => Object.fromEntries(db.prepare('SELECT key,value FROM settings').all().map(r => [r.key, r.value]));
 
 // ---------- permissions (4 levels) ----------
-const ROLES = {
-  admin: { label: 'مدير', perms: ['*'] },
-  accountant: { label: 'محاسب', perms: ['dashboard', 'products.view', 'customers', 'debts', 'invoices', 'returns', 'purchases', 'suppliers', 'expenses', 'reports', 'serials', 'cash'] },
-  warehouse: { label: 'أمين مخزن', perms: ['dashboard', 'products.view', 'products.edit', 'purchases', 'suppliers', 'serials', 'transfers', 'labels'] },
-  cashier: { label: 'كاشير', perms: ['dashboard', 'pos', 'products.view', 'customers', 'invoices', 'debts'] },
+// ---------- roles & permissions (stored in the database, editable from the users page) ----------
+const PERM_CATALOG = [
+  { group: 'الأقسام الرئيسية', items: [['dashboard', 'لوحة التحكم'], ['pos', 'شاشة الكاشير (POS)'], ['invoices', 'فواتير البيع'], ['purchases', 'فواتير الشراء'], ['quotes', 'عروض الأسعار'],
+    ['returns', 'مرتجعات البيع'], ['preturns', 'مرتجعات الشراء'], ['customers', 'العملاء'], ['debts', 'ديون العملاء'], ['suppliers', 'الموردون']] },
+  { group: 'الأصناف والمخزون', items: [['products.view', 'عرض الأصناف والمخزون'], ['products.edit', 'تعديل الأصناف والمخزون والفئات'], ['serials', 'السيريال'], ['transfers', 'تحويل المخزون بين الفروع'], ['labels', 'طباعة ملصقات الباركود']] },
+  { group: 'المال والتقارير', items: [['cash', 'الصندوق والعمليات المالية'], ['expenses', 'المصروفات'], ['reports', 'التقارير'], ['accounting', 'المحاسبة (القيود وميزان المراجعة)']] },
+  { group: 'الإدارة', items: [['settings', 'الإعدادات'], ['users', 'إدارة المستخدمين والصلاحيات']] },
+  { group: 'صلاحيات حساسة', items: [['delete', 'صلاحية الحذف'], ['discount', 'إضافة خصومات'], ['see_price', 'رؤية أسعار البيع'], ['see_cost', 'رؤية التكاليف وسعر الشراء والأرباح']] },
+];
+const ALL_PERMS = PERM_CATALOG.flatMap(g => g.items.map(i => i[0]));
+const DEFAULT_ROLES = {
+  admin: { label: 'مدير النظام', perms: ['*'] },
+  accountant: { label: 'محاسب', perms: ['dashboard', 'products.view', 'customers', 'debts', 'invoices', 'quotes', 'returns', 'preturns', 'purchases', 'suppliers', 'expenses', 'reports', 'accounting', 'serials', 'cash', 'discount', 'see_price', 'see_cost'] },
+  cashier: { label: 'كاشير', perms: ['dashboard', 'pos', 'products.view', 'customers', 'invoices', 'quotes', 'debts', 'discount', 'see_price'] },
+  warehouse: { label: 'مستودعجي', perms: ['dashboard', 'products.view', 'products.edit', 'purchases', 'preturns', 'suppliers', 'serials', 'transfers', 'labels', 'see_cost'] },
+  salesrep: { label: 'مندوب مبيعات', perms: ['dashboard', 'products.view', 'customers', 'debts', 'invoices', 'quotes', 'see_price'] },
 };
-const can = (user, perm) => { const p = (ROLES[user.role] || { perms: [] }).perms; return p.includes('*') || p.includes(perm); };
-const permsOf = user => (ROLES[user.role] || { perms: [] }).perms;
+db.exec(`CREATE TABLE IF NOT EXISTS roles(key TEXT PRIMARY KEY, label TEXT NOT NULL, perms TEXT NOT NULL, builtin INTEGER NOT NULL DEFAULT 0)`);
+addColumn('users', 'perms', 'TEXT'); // per-user override (JSON array); NULL = use the role
+if (!db.prepare('SELECT 1 FROM roles LIMIT 1').get())
+  for (const [k, r] of Object.entries(DEFAULT_ROLES)) db.prepare('INSERT INTO roles(key,label,perms,builtin) VALUES(?,?,?,1)').run(k, r.label, JSON.stringify(r.perms));
+const ROLES = {}; // filled by loadRoles(), mutated in place so every module keeps a valid reference
+const permCache = new Map();
+function loadRoles() {
+  for (const k of Object.keys(ROLES)) delete ROLES[k];
+  for (const r of db.prepare('SELECT * FROM roles ORDER BY builtin DESC,rowid').all()) {
+    let perms = []; try { perms = JSON.parse(r.perms); } catch { }
+    ROLES[r.key] = { label: r.label, perms: r.key === 'admin' ? ['*'] : perms, builtin: !!r.builtin };
+  }
+  permCache.clear();
+}
+loadRoles();
+const permsOf = user => {
+  if (!user) return [];
+  let p = permCache.get(user.id);
+  if (!p) {
+    const u = db.prepare('SELECT role,perms FROM users WHERE id=?').get(user.id);
+    p = [];
+    if (u) { if (u.perms) { try { p = JSON.parse(u.perms); } catch { } } else p = (ROLES[u.role] || { perms: [] }).perms; }
+    permCache.set(user.id, p);
+  }
+  return p;
+};
+const can = (user, perm) => { const p = permsOf(user); return p.includes('*') || p.includes(perm); };
 const need = (...perms) => (req, res, next) =>
   perms.some(p => can(req.user, p)) ? next() : res.status(403).json({ error: 'غير مصرح' });
 
@@ -213,5 +249,5 @@ const todayStr = () => new Date().toLocaleDateString('sv');
 
 module.exports = {
   db, DB_FILE, round2, r3, bad, wrap, tx, hashPassword, checkPassword, getSettings,
-  ROLES, can, permsOf, need, getStock, addStock, setStock, serialLog, customerDebts, supplierBalances, currencyRate, todayStr, branchScope,
+  ROLES, PERM_CATALOG, ALL_PERMS, loadRoles, clearPermCache: () => permCache.clear(), can, permsOf, need, getStock, addStock, setStock, serialLog, customerDebts, supplierBalances, currencyRate, todayStr, branchScope,
 };

@@ -12,13 +12,13 @@ pages.dashboard = async function (el) {
   el.innerHTML = `
     <div class="stats">
       ${card('g-blue', money(d.sales_today), 'صافي مبيعات اليوم', 'coin', num(d.invoices_today) + ' فاتورة')}
-      ${card('g-green', money(d.cash_balance), 'رصيد الصندوق', 'wallet', 'وارد اليوم ' + money(d.cash_in_today) + ' - صادر ' + money(d.cash_out_today))}
+      ${d.cash_balance===undefined?'':card('g-green', money(d.cash_balance), 'رصيد الصندوق', 'wallet', 'وارد اليوم ' + money(d.cash_in_today) + ' - صادر ' + money(d.cash_out_today))}
       ${card('g-orange', money(d.debts_total), 'ذمم العملاء', 'users', 'إجمالي المديونية · ' + num(d.debts_count) + ' عميل')}
-      ${card('g-purple', money(d.payables), 'ذمم الموردين', 'truck', 'إجمالي المستحق')}
+      ${d.payables===undefined?'':card('g-purple', money(d.payables), 'ذمم الموردين', 'truck', 'إجمالي المستحق')}
     </div>
     <div class="stats wide2">
-      ${card('g-navy', money(d.bank_balance), 'رصيد البنك', 'branch', 'فيزا + تحويلات')}
-      ${card('g-cyan', money(d.stock_value), 'قيمة المخزون الحالي', 'box', 'بسعر التكلفة')}
+      ${d.bank_balance===undefined?'':card('g-navy', money(d.bank_balance), 'رصيد البنك', 'branch', 'فيزا + تحويلات')}
+      ${d.stock_value===undefined?'':card('g-cyan', money(d.stock_value), 'قيمة المخزون الحالي', 'box', 'بسعر التكلفة')}
     </div>
     <div class="stats">
       ${card('g-amber', num(d.low_stock_count), 'منتجات منخفضة المخزون', 'warn', 'تحتاج إعادة طلب')}
@@ -121,7 +121,7 @@ pages.expenses = async function (el) {
   const load = guard(async () => {
     const d = await api(`/expenses?from=${$('#from').value}&to=${$('#to').value}&${brParam()}`);
     $('#tb').innerHTML = d.rows.length ? d.rows.map(r => `<tr><td>${r.id}</td><td>${esc(r.branch || '')}</td><td>${esc(r.title)}</td><td>${esc(r.category)}</td><td>${esc(r.created_at)}</td><td>${money(r.amount)}</td>
-      <td>${isAdmin() ? `<button class="btn sm danger" data-d="${r.id}">حذف</button>` : ''}</td></tr>`).join('')
+      <td>${hasPerm('delete') ? `<button class="btn sm danger" data-d="${r.id}">حذف</button>` : ''}</td></tr>`).join('')
       + `<tr><td colspan="5"><b>الإجمالي</b></td><td colspan="2"><b>${money(d.total)}</b></td></tr>`
       : '<tr><td class="empty" colspan="7">لا توجد مصاريف</td></tr>';
   });
@@ -146,7 +146,7 @@ pages.suppliers = async function (el) {
     $('#tb').innerHTML = list.length ? list.map(c => `<tr><td>${c.id}</td><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.address)}</td>
       <td>${c.balance > 0.001 ? `<span class="badge red">${money(c.balance)}</span>` : '<span class="badge green">لا يوجد</span>'}</td>
       <td style="white-space:nowrap">${c.balance > 0.001 ? `<button class="btn sm ok" data-p="${c.id}">تسديد</button> ` : ''}<button class="btn sm sec" data-s="${c.id}">كشف</button>
-      <button class="btn sm sec" data-e="${c.id}">تعديل</button>${isAdmin() ? ` <button class="btn sm danger" data-d="${c.id}">حذف</button>` : ''}</td></tr>`).join('')
+      <button class="btn sm sec" data-e="${c.id}">تعديل</button>${hasPerm('delete') ? ` <button class="btn sm danger" data-d="${c.id}">حذف</button>` : ''}</td></tr>`).join('')
       : '<tr><td class="empty" colspan="6">لا يوجد موردين</td></tr>';
   });
   $('#add').onclick = () => modal('مورد جديد', form({}), async d => { await api('/suppliers', 'POST', d); toast('تمت الإضافة'); load(); });

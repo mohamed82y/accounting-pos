@@ -1,6 +1,13 @@
 'use strict';
 const L = require('../lib');
-const { db, wrap, bad, tx, need, round2, getSettings, customerDebts, supplierBalances, currencyRate, todayStr, branchScope } = L;
+const { db, wrap, bad, tx, need, round2, getSettings, customerDebts, supplierBalances, currencyRate, todayStr, branchScope, can } = L;
+// dashboard figures are only sent to users allowed to see them
+const sendDash = (req, res, d) => {
+  if (!can(req.user, 'cash')) for (const k of ['cash_balance', 'bank_balance', 'cash_in_today', 'cash_out_today']) delete d[k];
+  if (!can(req.user, 'suppliers')) delete d.payables;
+  if (!can(req.user, 'see_cost')) delete d.stock_value;
+  res.json(d);
+};
 
 const isDate = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) && !isNaN(Date.parse(s));
 
@@ -14,7 +21,7 @@ module.exports = (app, auth) => {
     const one = (sql, ...p) => db.prepare(sql).get(...p);
     const today = "date(created_at)=date('now','localtime')";
     const d = customerDebts();
-    res.json({
+    sendDash(req, res, {
       total_products: one('SELECT COUNT(*) c FROM products WHERE active=1').c,
       sales_today: round2(one(`SELECT COALESCE(SUM(total),0) v FROM sales WHERE branch_id=? AND ${today}`, b).v
         - one(`SELECT COALESCE(SUM(total),0) v FROM returns WHERE branch_id=? AND ${today}`, b).v),
@@ -111,7 +118,7 @@ module.exports = (app, auth) => {
     const r = db.prepare('INSERT INTO expenses(title,category,amount,branch_id) VALUES(?,?,?,?)').run(title, String(req.body.category || ''), amount, req.branchId);
     res.json({ id: Number(r.lastInsertRowid) });
   }));
-  app.delete('/api/expenses/:id', auth, adminOnly, wrap((req, res) => {
+  app.delete('/api/expenses/:id', auth, need('delete'), wrap((req, res) => {
     db.prepare('DELETE FROM expenses WHERE id=?').run(req.params.id);
     res.json({ ok: true });
   }));

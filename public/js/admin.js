@@ -82,36 +82,76 @@ pages.settings = async function (el) {
   el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => confirmBox('حذف هذه العملة؟ الفواتير السابقة لن تتأثر.', async () => { await api('/currencies/' + encodeURIComponent(b.dataset.d), 'DELETE'); toast('تم الحذف'); render(); }));
 };
 
-// ---------- users ----------
-const ROLE_HELP = {
-  admin: 'كل الصلاحيات',
-  accountant: 'التقارير والفواتير والمرتجعات والمشتريات والمصاريف والديون',
-  warehouse: 'المنتجات والمشتريات والسيريال والتحويل بين الفروع وطباعة الباركود',
-  cashier: 'نقطة البيع والعملاء وعرض الفواتير وتسديد الديون',
-};
+// ---------- users + permissions matrix ----------
+const ROLE_COLORS = ['g-blue', 'g-green', 'g-orange', 'g-purple', 'g-cyan', 'g-rose', 'g-navy', 'g-amber'];
+const refreshRoles = async () => { const r = await api('/roles'); state.roles = Object.fromEntries(r.roles.map(x => [x.key, x.label])); return r; };
 pages.users = async function (el) {
-  const [list, branches] = await Promise.all([api('/users'), api('/branches')]);
+  const [R, list, branches] = await Promise.all([api('/roles'), api('/users'), api('/branches')]);
+  state.roles = Object.fromEntries(R.roles.map(x => [x.key, x.label]));
   const active = branches.filter(b => b.active);
-  const roleSel = r => `<select name="role">${Object.entries(state.roles).map(([k, v]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+  const roles = R.roles;
+  const draft = Object.fromEntries(roles.map(r => [r.key, new Set(r.perms)]));
+  const has = (rk, perm) => draft[rk].has('*') || draft[rk].has(perm);
+  const roleSel = r => `<select name="role">${roles.map(x => `<option value="${x.key}" ${x.key === r ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>`;
   const branchSelect = id => `<select name="branch_id">${active.map(b => `<option value="${b.id}" ${b.id === id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>`;
-  el.innerHTML = `<div class="toolbar"><button class="btn" id="add">+ مستخدم جديد</button></div>
-    <div class="panel"><div class="tablewrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>الفرع</th><th>الحالة</th><th></th></tr></thead><tbody>
-    ${list.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${esc(state.roles[u.role] || u.role)}</td><td>${esc(u.branch || '')}</td>
+  const catalog = R.catalog;
+  const matrix = () => `<table class="pmx"><thead><tr><th>الصلاحية</th>${roles.map(r => `<th>${esc(r.label)}</th>`).join('')}</tr></thead><tbody>
+    ${catalog.map(g => `<tr class="grp"><td colspan="${roles.length + 1}">${esc(g.group || g[0])}</td></tr>` +
+      (g.items || g[1]).map(([k, l]) => `<tr><td>${esc(l)}</td>${roles.map(r => `<td><label class="sw mini"><input type="checkbox" data-r="${r.key}" data-p="${k}" ${has(r.key, k) ? 'checked' : ''} ${r.key === 'admin' ? 'disabled' : ''}><i></i></label></td>`).join('')}</tr>`).join('')).join('')}
+    </tbody></table>`;
+  el.innerHTML = `<div class="stats rolestats">
+      ${roles.map((r, i) => `<div class="stat ${ROLE_COLORS[i % ROLE_COLORS.length]}"><div><div class="num">${num(r.users)}</div><div class="lbl">${esc(r.label)}</div><div class="sub">${r.key === 'admin' ? 'كل الصلاحيات' : num(r.perms.length) + ' صلاحية'}${r.builtin ? '' : ' · مخصص'}</div></div>${ICONS.shield || ''}</div>`).join('')}
+      <div class="stat newrole" id="addrole"><div><div class="num">+</div><div class="lbl">دور جديد</div></div></div>
+    </div>
+    <div class="panel"><h3>جدول الصلاحيات</h3><div class="body">
+      <div class="tablewrap">${matrix()}</div>
+      <div class="toolbar" style="margin-top:12px"><button class="btn" id="savepm">حفظ الصلاحيات</button>
+      ${roles.filter(r => !r.builtin).map(r => `<button class="btn sm sec" data-ren="${r.key}">إعادة تسمية «${esc(r.label)}»</button><button class="btn sm danger" data-delrole="${r.key}">حذف «${esc(r.label)}»</button>`).join('')}</div>
+    </div></div>
+    <div class="toolbar"><button class="btn" id="add">+ مستخدم جديد</button></div>
+    <div class="panel"><div class="tablewrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>الفرع</th><th>الحالة</th><th></th></tr></thead><tbody>
+    ${list.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${esc(state.roles[u.role] || u.role)}${u.custom ? ' <span class="badge orange">صلاحيات مخصصة</span>' : ''}</td><td>${esc(u.branch || '')}</td>
     <td><span class="badge ${u.active ? 'green' : 'red'}">${u.active ? 'فعال' : 'معطل'}</span></td>
-    <td><button class="btn sm sec" data-e="${u.id}">تعديل</button></td></tr>`).join('')}</tbody></table></div></div>
-    <div class="panel"><h3>مستويات الصلاحيات</h3><div class="body">${Object.entries(state.roles).map(([k, v]) => `<p><b>${esc(v)}:</b> ${esc(ROLE_HELP[k] || '')}</p>`).join('')}</div></div>`;
-  $('#add').onclick = () => modal('مستخدم جديد', `
-    <div class="field"><label>الاسم</label><input name="name" required></div>
-    <div class="field"><label>اسم المستخدم</label><input name="username" required></div>
-    <div class="field"><label>كلمة المرور (6 أحرف على الأقل)</label><input name="password" type="password" minlength="6" required></div>
-    <div class="row"><div class="field"><label>الصلاحية</label>${roleSel('cashier')}</div><div class="field"><label>الفرع</label>${branchSelect(1)}</div></div>`,
-    async d => { await api('/users', 'POST', d); toast('تمت الإضافة'); render(); });
+    <td><button class="btn sm sec" data-e="${u.id}">تعديل</button> <button class="btn sm sec" data-up="${u.id}">صلاحيات</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  el.addEventListener('change', e => {
+    const t = e.target; if (!t.dataset.p) return;
+    t.checked ? draft[t.dataset.r].add(t.dataset.p) : draft[t.dataset.r].delete(t.dataset.p);
+  });
+  $('#savepm').onclick = guard(async () => {
+    for (const r of roles) {
+      if (r.key === 'admin') continue;
+      const now = [...draft[r.key]].sort(), old = [...r.perms].sort();
+      if (JSON.stringify(now) !== JSON.stringify(old)) await api('/roles/' + r.key, 'PUT', { label: r.label, perms: now });
+    }
+    toast('تم حفظ الصلاحيات'); render();
+  });
+  $('#addrole').onclick = () => modal('دور جديد', `<div class="field"><label>اسم الدور</label><input name="label" required></div>
+    <div class="field"><label>نسخ الصلاحيات من</label>${roleSel('cashier').replace('name="role"', 'name="from"')}</div>`,
+    async d => { const from = roles.find(x => x.key === d.from); await api('/roles', 'POST', { label: d.label, perms: from && from.key !== 'admin' ? from.perms : [] }); toast('تمت الإضافة'); render(); });
   el.onclick = e => {
-    const id = e.target.dataset.e; if (!id) return;
+    const t = e.target;
+    if (t.dataset.ren) { const r = roles.find(x => x.key === t.dataset.ren);
+      modal('إعادة تسمية', `<div class="field"><label>الاسم</label><input name="label" value="${esc(r.label)}" required></div>`,
+        async d => { await api('/roles/' + r.key, 'PUT', { label: d.label, perms: r.perms }); toast('تم'); render(); }); return; }
+    if (t.dataset.delrole) { const r = roles.find(x => x.key === t.dataset.delrole);
+      confirmBox('حذف الدور «' + r.label + '»؟', async () => { await api('/roles/' + r.key, 'DELETE'); toast('تم الحذف'); render(); }); return; }
+    if (t.dataset.up) {
+      const u = list.find(x => x.id == t.dataset.up);
+      const cur = new Set(u.effective.includes('*') ? ALLP(catalog) : u.effective);
+      modal('صلاحيات مخصصة: ' + u.username, `<p class="muted">اختر الصلاحيات لهذا المستخدم فقط. «العودة لصلاحيات الدور» يلغي التخصيص.</p>` +
+        catalog.map(g => `<h4>${esc(g.group || g[0])}</h4>` + (g.items || g[1]).map(([k, l]) => `<label class="sw"><span>${esc(l)}</span><input type="checkbox" name="p_${k}" ${cur.has(k) ? 'checked' : ''}><i></i></label>`).join('')).join('') +
+        `<label class="sw"><span><b>العودة لصلاحيات الدور</b></span><input type="checkbox" name="reset" ${u.custom ? '' : 'checked'}><i></i></label>`,
+        async d => {
+          const perms = d.reset ? null : Object.keys(d).filter(k => k.startsWith('p_')).map(k => k.slice(2));
+          await api('/users/' + u.id, 'PUT', { perms }); toast('تم الحفظ'); render();
+        }, 'حفظ', { wide: true });
+      return;
+    }
+    const id = t.dataset.e; if (!id) return;
     const u = list.find(x => x.id == id);
     modal('تعديل: ' + u.username, `
       <div class="field"><label>الاسم</label><input name="name" value="${esc(u.name)}" required></div>
-      <div class="row"><div class="field"><label>الصلاحية</label>${roleSel(u.role)}</div><div class="field"><label>الفرع</label>${branchSelect(u.branch_id)}</div></div>
+      <div class="row"><div class="field"><label>الدور</label>${roleSel(u.role)}</div><div class="field"><label>الفرع</label>${branchSelect(u.branch_id)}</div></div>
       <div class="field"><label>الحالة</label><select name="active"><option value="1" ${u.active ? 'selected' : ''}>فعال</option><option value="0" ${!u.active ? 'selected' : ''}>معطل</option></select></div>
       <div class="field"><label>كلمة مرور جديدة (اتركها فارغة بدون تغيير)</label><input name="password" type="password"></div>`,
       async d => {
@@ -120,7 +160,14 @@ pages.users = async function (el) {
         await api('/users/' + id, 'PUT', body); toast('تم الحفظ'); render();
       });
   };
+  $('#add').onclick = () => modal('مستخدم جديد', `
+    <div class="field"><label>الاسم</label><input name="name" required></div>
+    <div class="field"><label>اسم المستخدم</label><input name="username" required></div>
+    <div class="field"><label>كلمة المرور (6 أحرف على الأقل)</label><input name="password" type="password" minlength="6" required></div>
+    <div class="row"><div class="field"><label>الدور</label>${roleSel('cashier')}</div><div class="field"><label>الفرع</label>${branchSelect(1)}</div></div>`,
+    async d => { await api('/users', 'POST', d); toast('تمت الإضافة'); render(); });
 };
+const ALLP = cat => cat.flatMap(g => (g.items || g[1]).map(x => x[0]));
 
 // ---------- branches ----------
 pages.branches = async function (el) {

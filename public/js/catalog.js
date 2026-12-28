@@ -14,14 +14,14 @@ pages.products = async function (el) {
   el.innerHTML = `<div class="toolbar no-print"><input class="grow" id="q" placeholder="بحث بالاسم أو الباركود أو الفئة أو رمز الميزان">
     <select id="gf"><option value="">كل المجموعات</option></select>
     ${canEdit ? '<button class="btn sec" id="grps">المجموعات</button>' : ''}${canLabel ? '<button class="btn sec" id="labels">طباعة ملصقات باركود</button>' : ''}${canEdit ? '<button class="btn sec" id="imp">استيراد من Excel / CSV</button>' : ''}${canEdit ? '<button class="btn" id="add">+ منتج جديد</button>' : ''}</div>
-    <div class="panel"><div class="tablewrap"><table><thead><tr>${canLabel ? '<th style="width:30px"></th>' : ''}<th>#</th><th>المنتج</th><th>المجموعة</th><th>الباركود</th><th>الميزان</th><th>التكلفة</th><th>السعر</th><th>جملة</th><th>A</th><th>B</th><th>الكمية</th><th>الصلاحية</th><th class="no-print"></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+    <div class="panel"><div class="tablewrap"><table><thead><tr>${canLabel ? '<th style="width:30px"></th>' : ''}<th>#</th><th>المنتج</th><th>المجموعة</th><th>الباركود</th><th>الميزان</th><th class="c-cost">التكلفة</th><th>السعر</th><th>جملة</th><th>A</th><th>B</th><th>الكمية</th><th>الصلاحية</th><th class="no-print"></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
   const form = p => `
     <div class="field"><label>اسم المنتج</label><input name="name" value="${esc(p.name)}" required></div>
     <div class="row"><div class="field"><label>المجموعة</label><input name="category" list="grplist" value="${esc(p.category)}" placeholder="اختر أو اكتب مجموعة جديدة"><datalist id="grplist">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
     <div class="field"><label>الباركود</label><div style="display:flex;gap:6px"><input name="barcode" id="bc" value="${esc(p.barcode)}"><button type="button" class="btn sec sm" id="genbc" title="توليد باركود داخلي">توليد</button></div></div></div>
     <div class="row"><div class="field"><label>الوحدة الأساسية (للمخزون)</label><input name="base_unit" value="${esc(p.base_unit || 'قطعة')}" placeholder="قطعة / كيلو / لتر"></div>
     <div class="field"><label>رمز الميزان (PLU) — اختياري</label><input name="plu" value="${esc(p.plu)}" placeholder="مثال 00012"></div></div>
-    <div class="row"><div class="field"><label>سعر التكلفة (للوحدة الأساسية)</label><input name="cost" type="number" step="0.0001" min="0" value="${p.cost ?? 0}"></div>
+    <div class="row"><div class="field c-cost"><label>سعر التكلفة (للوحدة الأساسية)</label><input name="cost" type="number" step="0.0001" min="0" value="${p.cost ?? 0}"></div>
     <div class="field"><label>سعر البيع (للوحدة الأساسية)</label><input name="price" type="number" step="0.01" min="0" value="${p.price ?? 0}"></div></div>
     <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div class="field"><label>سعر الجملة</label><input name="price_wholesale" type="number" step="0.01" min="0" value="${p.price_wholesale ?? 0}"></div>
     <div class="field"><label>السعر A</label><input name="price_a" type="number" step="0.01" min="0" value="${p.price_a ?? 0}"></div>
@@ -55,10 +55,10 @@ pages.products = async function (el) {
   };
   const draw = () => {
     $('#tb').innerHTML = list.length ? list.map(p => `<tr>${canLabel ? `<td><input type="checkbox" data-sel="${p.id}"></td>` : ''}<td>${p.id}</td><td>${esc(p.name)}${p.track_serial ? ' <span class="badge amber">سيريال</span>' : ''}${p.units.length ? ` <span class="badge green">${p.units.length} وحدات</span>` : ''}</td><td>${esc(p.category)}</td><td>${esc(p.barcode)}</td><td>${esc(p.plu)}</td>
-      <td>${money(p.cost)}</td><td>${money(p.price)}</td><td>${p.price_wholesale > 0 ? money(p.price_wholesale) : '—'}</td><td>${p.price_a > 0 ? money(p.price_a) : '—'}</td><td>${p.price_b > 0 ? money(p.price_b) : '—'}</td>
+      <td class="c-cost">${money(p.cost)}</td><td>${money(p.price)}</td><td>${p.price_wholesale > 0 ? money(p.price_wholesale) : '—'}</td><td>${p.price_a > 0 ? money(p.price_a) : '—'}</td><td>${p.price_b > 0 ? money(p.price_b) : '—'}</td>
       <td><span class="badge ${p.qty <= p.min_qty ? 'red' : 'green'}">${num(p.qty)}</span> <small>${esc(p.base_unit)}</small></td><td>${esc(p.expiry_date || '-')}</td>
       <td class="no-print" style="white-space:nowrap">${p.track_serial && canSer ? `<button class="btn sm sec" data-ser="${p.id}">السيريال</button> ` : ''}${canEdit ? `<button class="btn sm sec" data-e="${p.id}">تعديل</button>` : ''}
-      ${isAdmin() ? ` <button class="btn sm danger" data-d="${p.id}">حذف</button>` : ''}</td></tr>`).join('')
+      ${hasPerm('delete') ? ` <button class="btn sm danger" data-d="${p.id}">حذف</button>` : ''}</td></tr>`).join('')
       : `<tr><td class="empty" colspan="14">لا توجد منتجات</td></tr>`;
   };
   const load = guard(async () => { list = await api('/products?q=' + encodeURIComponent($('#q').value)); const g = $('#gf').value; if (g) list = list.filter(p => p.category === g); draw(); });
@@ -179,7 +179,7 @@ pages.customers = async function (el) {
     $('#tb').innerHTML = list.length ? list.map(c => `<tr><td>${c.id}</td><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.address)}</td>
       <td>${c.debt > 0.001 ? `<span class="badge red">${money(c.debt)}</span>` : '<span class="badge green">لا يوجد</span>'}</td><td>${c.credit_limit > 0 ? money(c.credit_limit) : '—'}</td>
       <td style="white-space:nowrap"><button class="btn sm sec" data-s="${c.id}">كشف حساب</button> <button class="btn sm sec" data-e="${c.id}">تعديل</button>
-      ${isAdmin() ? ` <button class="btn sm danger" data-d="${c.id}">حذف</button>` : ''}</td></tr>`).join('')
+      ${hasPerm('delete') ? ` <button class="btn sm danger" data-d="${c.id}">حذف</button>` : ''}</td></tr>`).join('')
       : '<tr><td class="empty" colspan="7">لا يوجد عملاء</td></tr>';
   };
   const load = guard(async () => { list = await api('/customers?q=' + encodeURIComponent($('#q').value)); draw(); });

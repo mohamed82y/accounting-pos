@@ -4,7 +4,7 @@ const { db, wrap, bad, tx, need, round2, r3, getStock, addStock, branchScope, ge
 const isDate = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) && !isNaN(Date.parse(s));
 
 module.exports = (app, auth) => {
-  const perm = need('purchases');
+  const perm = need('preturns');
   app.get('/api/purchase-returns', auth, perm, wrap((req, res) => {
     const br = branchScope(req), q = `%${String(req.query.q || '').trim()}%`;
     const from = isDate(req.query.from) ? req.query.from : '0000-01-01', to = isDate(req.query.to) ? req.query.to : '9999-12-31', m = String(req.query.method || '');

@@ -372,3 +372,13 @@ body.posmode[data-bg=light] .btn.sec{background:#e2e8f0;color:#0f172a}
 .inv-main td input[type=date]{width:128px;font-size:12px}.inv-main th,.inv-main td{padding-inline:6px}
 .inv-pay.pr3{grid-template-columns:repeat(3,1fr)!important}.inv-pay.pr3 .paybtn{font-size:11px;text-align:center}
 .paybtn.pb-rcredit{color:#ef4444}.paybtn.pb-rcash{color:#16a34a}.paybtn.pb-rbank{color:#a855f7}.paybtn.pb-rcredit.on{border-color:#ef4444}.paybtn.pb-rcash.on{border-color:#16a34a}.paybtn.pb-rbank.on{border-color:#a855f7}
+
+/* stage 5: roles + permissions matrix */
+.rolestats{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.stat.newrole{cursor:pointer;border:2px dashed #94a3b8;background:transparent;color:#64748b;justify-content:center;text-align:center}
+.stat.newrole:hover{border-color:#2563eb;color:#2563eb}
+.pmx{width:100%;border-collapse:collapse}.pmx th,.pmx td{text-align:center;padding:8px 10px}.pmx th:first-child,.pmx td:first-child{text-align:start}
+.pmx tr.grp td{background:#eef2ff;font-weight:700;text-align:start;color:#3730a3}
+.sw.mini{padding:0;justify-content:center}.sw.mini i{flex:0 0 40px;height:22px}.sw.mini i:after{width:16px;height:16px}.sw.mini input:checked+i:after{inset-inline-start:21px}
+.sw.mini input:disabled+i{opacity:.55;cursor:not-allowed}
+body.nocost .c-cost{display:none!important}

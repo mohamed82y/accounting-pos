@@ -1,6 +1,6 @@
 'use strict';
 const L = require('../lib');
-const { db, wrap, bad, tx, need, round2, r3, getStock, addStock, serialLog, currencyRate, branchScope, getSettings, customerDebts } = L;
+const { db, wrap, bad, tx, need, round2, r3, getStock, addStock, serialLog, currencyRate, branchScope, getSettings, customerDebts, can } = L;
 
 const PAY_METHODS = ['cash', 'bank_app', 'wallet', 'paypal', 'card', 'mixed'];
 function resolveUnit(p, name) {
@@ -69,6 +69,7 @@ module.exports = (app, auth) => {
         const have = getStock(pid, branch);
         if (have < n - 1e-9) throw bad(`الكمية غير كافية للمنتج: ${names.get(pid)} (المتوفر ${have})`);
       }
+      if (!can(req.user, 'discount') && (Number(b.discount) > 0 || lines.some(l => l.ld > 0))) throw Object.assign(bad('غير مصرح بإضافة خصومات'), { status: 403 });
       subtotal = round2(subtotal);
       const disc = round2(Math.min(Math.max(Number(b.discount) || 0, 0), subtotal));
       const st = getSettings(), tax = st.tax_enabled === '1' ? round2((subtotal - disc) * Number(st.tax_rate || 0) / 100) : 0;
@@ -132,6 +133,7 @@ module.exports = (app, auth) => {
     ).get(req.params.id);
     if (!sale) throw Object.assign(new Error('غير موجود'), { status: 404 });
     sale.items = db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(req.params.id);
+    if (!can(req.user, 'see_cost')) for (const i of sale.items) i.cost = null;
     for (const i of sale.items) i.serials = db.prepare('SELECT serial FROM serials WHERE sale_item_id=?').all(i.id).map(r => r.serial);
     res.json(sale);
   }));

@@ -1,8 +1,9 @@
 // ---------- full two-column invoice screens: new sale / new purchase ----------
 function invoiceScreen(kind) {
-  const isQuote = kind === 'quote', isPR = kind === 'preturn', isSale = kind === 'sale' || isQuote, showExp = kind === 'sale' || kind === 'purchase', showDisc = !isPR;
+  const isQuote = kind === 'quote', isPR = kind === 'preturn', isSale = kind === 'sale' || isQuote, showExp = kind === 'sale' || kind === 'purchase';
   const pageName = { sale: 'newsale', purchase: 'newpurchase', quote: 'newquote', preturn: 'newpreturn' }[kind];
   return async function (el) {
+    const showDisc = !isPR && (!isSale || hasPerm('discount'));
     const [products, parties] = await Promise.all([api('/products'), api(isSale ? '/customers' : '/suppliers')]);
     const purchases = isPR ? await api('/purchases') : [];
     const S = state.settings, taxRate = isSale && S.tax_enabled === '1' ? Number(S.tax_rate || 0) : 0, cur = S.currency || '';
@@ -41,7 +42,7 @@ function invoiceScreen(kind) {
       </div>
       <div class="inv-side"><div class="panel"><h3>ملخص الفاتورة</h3><div class="body">
         <div class="sumrow"><span>المجموع الفرعي</span><b id="s_sub">0.00</b></div>
-        ${isPR ? '' : `<div class="row" style="grid-template-columns:1fr 90px;align-items:end"><div class="field"><label>خصم على الفاتورة</label><input id="disc" type="number" min="0" step="0.01" value="0"></div><div class="field"><label>&nbsp;</label><select id="disct"><option value="amt">${esc(cur)}</option><option value="pct">%</option></select></div></div>
+        ${isPR ? '' : `<div class="row" style="grid-template-columns:1fr 90px;align-items:end;${isSale && !hasPerm('discount') ? 'display:none' : ''}"><div class="field"><label>خصم على الفاتورة</label><input id="disc" type="number" min="0" step="0.01" value="0"></div><div class="field"><label>&nbsp;</label><select id="disct"><option value="amt">${esc(cur)}</option><option value="pct">%</option></select></div></div>
         <div class="sumrow"><span>الخصم</span><b id="s_disc">0.00</b></div>`}
         ${isSale ? `<div class="sumrow ${taxRate ? '' : 'hidden'}"><span>الضريبة (${num(taxRate)}%)</span><b id="s_tax">0.00</b></div>` : ''}
         <div class="sumrow big"><span>الإجمالي</span><b id="s_tot">0.00</b></div>

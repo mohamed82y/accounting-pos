@@ -137,10 +137,10 @@ const ROUTES = [
   ['customers', 'العملاء', 'users', 'customers'],
   ['newsale', 'فاتورة بيع جديدة', 'receipt', 'invoices'],
   ['newpurchase', 'فاتورة شراء جديدة', 'truck', 'purchases'],
-  ['newquote', 'عرض سعر جديد', 'receipt', 'invoices'],
-  ['quotes', 'عروض الأسعار', 'receipt', 'invoices'],
-  ['newpreturn', 'مرتجع شراء جديد', 'truck', 'purchases'],
-  ['preturns', 'مرتجعات الشراء', 'truck', 'purchases'],
+  ['newquote', 'عرض سعر جديد', 'receipt', 'quotes'],
+  ['quotes', 'عروض الأسعار', 'receipt', 'quotes'],
+  ['newpreturn', 'مرتجع شراء جديد', 'truck', 'preturns'],
+  ['preturns', 'مرتجعات الشراء', 'truck', 'preturns'],
   ['invoices', 'الفواتير والمرتجعات', 'receipt', 'invoices'],
   ['debts', 'الديون', 'wallet', 'debts'],
   ['purchases', 'المشتريات', 'truck', 'purchases'],
@@ -165,11 +165,11 @@ const ROUTES = [
   ['ritems', 'حركة الأصناف', 'swap', 'reports'],
   ['rdues', 'الذمم', 'users', 'reports'],
   ['rinv', 'تقرير المخزون', 'box', 'reports'],
-  ['journal', 'القيود اليومية', 'book', 'reports'],
-  ['trial', 'ميزان المراجعة', 'chart', 'reports'],
+  ['journal', 'القيود اليومية', 'book', 'accounting'],
+  ['trial', 'ميزان المراجعة', 'chart', 'accounting'],
   ['branches', 'الفروع', 'branch', '*'],
-  ['settings', 'الإعدادات والعملات', 'gear', '*'],
-  ['users', 'المستخدمين', 'shield', '*'],
+  ['settings', 'الإعدادات والعملات', 'gear', 'settings'],
+  ['users', 'المستخدمين والصلاحيات', 'shield', 'users'],
   ['audit', 'سجل الرقابة', 'log', '*'],
 ];
 const NAV_GROUPS = [
@@ -186,6 +186,7 @@ let lastRoute = null;
 
 function applyMe(me) {
   state.user = me.user; state.settings = me.settings; state.perms = me.perms; state.branches = me.branches; state.roles = me.roles;
+  document.body.classList.toggle('nocost', !hasPerm('see_cost'));
   const saved = lsGet('branch', null);
   state.branch = (isAdmin() && me.branches.find(b => b.id === saved)) || me.branch;
 }

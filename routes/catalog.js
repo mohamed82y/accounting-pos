@@ -1,9 +1,16 @@
 'use strict';
 const L = require('../lib');
-const { db, wrap, bad, tx, need, round2, r3, getStock, setStock, addStock, serialLog, customerDebts, supplierBalances } = L;
+const { db, wrap, bad, tx, need, can, round2, r3, getStock, setStock, addStock, serialLog, customerDebts, supplierBalances } = L;
 
 const PCOLS = 'p.id,p.name,p.category,p.barcode,p.plu,p.price,p.cost,p.min_qty,p.expiry_date,p.track_serial,p.base_unit,p.price_wholesale,p.price_a,p.price_b';
 
+// users without see_cost never receive purchase costs; users without see_price (and no selling permission) never receive sale prices
+const priceHidden = req => !can(req.user, 'see_price') && !['pos', 'invoices', 'quotes'].some(k => can(req.user, k));
+function hideFields(req, p) {
+  if (!can(req.user, 'see_cost')) p.cost = null;
+  if (priceHidden(req)) { p.price = p.price_wholesale = p.price_a = p.price_b = 0; for (const u of p.units || []) u.price = 0; }
+  return p;
+}
 function attachUnits(rows) {
   const units = db.prepare('SELECT product_id,name,factor,price,barcode FROM product_units ORDER BY factor').all();
   const by = new Map();
@@ -79,7 +86,7 @@ module.exports = (app, auth) => {
     res.json(attachUnits(db.prepare(
       `SELECT ${PCOLS},COALESCE(s.qty,0) qty FROM products p LEFT JOIN stock s ON s.product_id=p.id AND s.branch_id=?
        WHERE p.active=1 AND (p.name LIKE ? OR p.barcode LIKE ? OR p.category LIKE ? OR p.plu LIKE ?) ORDER BY p.name`
-    ).all(req.branchId, q, q, q, q)));
+    ).all(req.branchId, q, q, q, q)).map(p => hideFields(req, p)));
   }));
   app.get('/api/barcode/next', auth, need('products.edit'), wrap((req, res) => {
     let seq = Number(db.prepare("SELECT value FROM settings WHERE key='barcode_seq'").get()?.value || 0);
@@ -92,6 +99,7 @@ module.exports = (app, auth) => {
   }));
   app.post('/api/products', auth, need('products.edit'), wrap((req, res) => {
     const b = cleanBody(req.body);
+    if (!can(req.user, 'see_cost')) b.cost = 0;
     const id = tx(() => {
       const r = db.prepare('INSERT INTO products(name,category,barcode,plu,price,cost,qty,min_qty,expiry_date,track_serial,base_unit,price_wholesale,price_a,price_b) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?,?)')
         .run(b.name, b.category, b.barcode, b.plu, b.price, b.cost, b.min_qty, b.expiry, b.track, b.base_unit, b.pw, b.pa, b.pb);
@@ -113,16 +121,19 @@ module.exports = (app, auth) => {
       if (stockSum !== 0 || db.prepare('SELECT 1 FROM serials WHERE product_id=?').get(id))
         throw bad('لا يمكن تغيير تتبع السيريال لمنتج له مخزون أو سيريالات');
     }
+    const cur = db.prepare('SELECT cost,price,price_wholesale,price_a,price_b FROM products WHERE id=?').get(id), hideP = priceHidden(req);
+    if (!can(req.user, 'see_cost')) b.cost = cur.cost; // the form never showed it, so keep the stored value
+    if (hideP) { b.price = cur.price; b.pw = cur.price_wholesale; b.pa = cur.price_a; b.pb = cur.price_b; }
     tx(() => {
       db.prepare('UPDATE products SET name=?,category=?,barcode=?,plu=?,price=?,cost=?,min_qty=?,expiry_date=?,track_serial=?,base_unit=?,price_wholesale=?,price_a=?,price_b=? WHERE id=?')
         .run(b.name, b.category, b.barcode, b.plu, b.price, b.cost, b.min_qty, b.expiry, b.track, b.base_unit, b.pw, b.pa, b.pb, id);
       if (b.category) db.prepare('INSERT OR IGNORE INTO product_groups(name) VALUES(?)').run(b.category);
-      writeUnits(id, b.units);
+      if (!hideP) writeUnits(id, b.units);
       if (!b.track && b.qty !== null) setStock(id, req.branchId, b.qty);
     });
     res.json({ ok: true });
   }));
-  app.delete('/api/products/:id', auth, adminOnly, wrap((req, res) => {
+  app.delete('/api/products/:id', auth, need('delete'), wrap((req, res) => {
     db.prepare('UPDATE products SET active=0 WHERE id=?').run(req.params.id); // soft delete keeps history
     res.json({ ok: true });
   }));
@@ -179,7 +190,7 @@ module.exports = (app, auth) => {
     db.prepare('UPDATE customers SET name=?,phone=?,address=?,credit_limit=? WHERE id=?').run(name.trim(), phone, address, Math.max(Number(req.body.credit_limit) || 0, 0), req.params.id);
     res.json({ ok: true });
   }));
-  app.delete('/api/customers/:id', auth, adminOnly, wrap((req, res) => {
+  app.delete('/api/customers/:id', auth, need('delete'), wrap((req, res) => {
     const [c] = customerDebts(req.params.id);
     if (c && c.debt > 0.001) throw bad('لا يمكن حذف عميل عليه دين');
     tx(() => {
@@ -204,7 +215,7 @@ module.exports = (app, auth) => {
     db.prepare('UPDATE suppliers SET name=?,phone=?,address=? WHERE id=?').run(name.trim(), phone, address, req.params.id);
     res.json({ ok: true });
   }));
-  app.delete('/api/suppliers/:id', auth, adminOnly, wrap((req, res) => {
+  app.delete('/api/suppliers/:id', auth, need('delete'), wrap((req, res) => {
     if (db.prepare('SELECT 1 FROM purchases WHERE supplier_id=? LIMIT 1').get(req.params.id)) throw bad('لا يمكن حذف مورد لديه فواتير شراء');
     db.prepare('DELETE FROM suppliers WHERE id=?').run(req.params.id);
     res.json({ ok: true });

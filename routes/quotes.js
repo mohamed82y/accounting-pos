@@ -1,10 +1,10 @@
 'use strict';
 // Price quotations: no effect on stock, cash or the books until converted into a sale.
-const { db, wrap, bad, tx, need, round2, branchScope, getSettings } = require('../lib');
+const { db, wrap, bad, tx, need, round2, branchScope, getSettings, can } = require('../lib');
 const isDate = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) && !isNaN(Date.parse(s));
 
 module.exports = (app, auth) => {
-  const perm = need('invoices');
+  const perm = need('quotes');
   app.get('/api/quotes', auth, perm, wrap((req, res) => {
     const br = branchScope(req), q = `%${String(req.query.q || '').trim()}%`, st = String(req.query.status || '');
     const from = isDate(req.query.from) ? req.query.from : '0000-01-01', to = isDate(req.query.to) ? req.query.to : '9999-12-31';
@@ -20,6 +20,7 @@ module.exports = (app, auth) => {
   }));
   app.post('/api/quotes', auth, perm, wrap((req, res) => {
     const b = req.body || {};
+    if (!can(req.user, 'discount') && (Number(b.discount) > 0 || (b.items || []).some(i => Number(i.discount) > 0))) throw Object.assign(bad('غير مصرح بإضافة خصومات'), { status: 403 });
     if (!Array.isArray(b.items) || !b.items.length) throw bad('أضف أصنافاً لعرض السعر');
     const out = tx(() => {
       const cid = b.customer_id ? Number(b.customer_id) : null;
@@ -48,7 +49,7 @@ module.exports = (app, auth) => {
     db.prepare("UPDATE quotes SET status='converted',sale_id=? WHERE id=?").run(Number(req.body.sale_id) || null, req.params.id);
     res.json({ ok: true });
   }));
-  app.delete('/api/quotes/:id', auth, perm, wrap((req, res) => {
+  app.delete('/api/quotes/:id', auth, need('delete'), wrap((req, res) => {
     const q = db.prepare('SELECT status FROM quotes WHERE id=?').get(req.params.id);
     if (q && q.status === 'converted') throw bad('لا يمكن حذف عرض تم تحويله إلى فاتورة');
     db.prepare('DELETE FROM quotes WHERE id=?').run(req.params.id); res.json({ ok: true });

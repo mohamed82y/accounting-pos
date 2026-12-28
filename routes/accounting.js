@@ -58,11 +58,11 @@ function journal(branch) {
 }
 
 module.exports = (app, auth) => {
-  const perm = need('reports');
+  const perm = need('reports'), acct = need('accounting');
   const range = q => ({ from: isDate(q.from) ? q.from : '0000-01-01', to: isDate(q.to) ? q.to : '9999-12-31' });
   const today = () => new Date().toISOString().slice(0, 10);
 
-  app.get('/api/acct/journal', auth, perm, wrap((req, res) => {
+  app.get('/api/acct/journal', auth, acct, wrap((req, res) => {
     const { from, to } = range(req.query), type = String(req.query.type || '');
     let rows = journal(req.branchId).filter(e => e.date >= from && e.date <= to && (!type || e.type === type));
     const types = [...new Set(journal(req.branchId).map(e => e.type))];
@@ -70,7 +70,7 @@ module.exports = (app, auth) => {
     res.json({ count: rows.length, dr, cr, types, rows: rows.reverse().slice(0, 600) });
   }));
 
-  app.get('/api/acct/trial', auth, perm, wrap((req, res) => {
+  app.get('/api/acct/trial', auth, acct, wrap((req, res) => {
     const { from, to } = range(req.query), t = {};
     for (const k of Object.keys(A)) t[k] = { acct: k, name: A[k], dr: 0, cr: 0 };
     for (const e of journal(req.branchId)) if (e.date >= from && e.date <= to) for (const l of e.lines) { t[l.acct].dr += l.dr; t[l.acct].cr += l.cr; }
