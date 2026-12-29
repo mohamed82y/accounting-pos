@@ -488,3 +488,14 @@ td,th,.stat .num,.num,input[type=number],.hbar b,.sumrow b,.grand{font-variant-n
 .inv-side .sumrow{padding:3px 0;font-size:13.5px}.inv-side .sumrow.big{font-size:19px;padding:5px 0}
 .inv-side .btn{padding:9px 12px}
 .inv-side h4,.inv-side .paylabel{margin:6px 0 4px;font-size:12.5px}
+
+/* sales invoices / returns list pages */
+.flt{padding:12px 14px;margin-bottom:12px}.fltrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.fltrow .field{margin:0;min-width:140px;flex:1}
+.fltbtns{display:flex;gap:6px}.fltact{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.mstats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.mstat{background:#fff;border-radius:12px;padding:10px 16px;border-right:4px solid #3b82f6;box-shadow:0 1px 4px rgba(15,23,42,.08)}
+.mstat small{display:block;color:#64748b;font-weight:600;font-size:12px}.mstat b{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.mstat.b-green{border-color:#10b981}.mstat.b-green b{color:#047857}.mstat.b-amber{border-color:#f59e0b}.mstat.b-amber b{color:#b45309}.mstat.b-red{border-color:#ef4444}.mstat.b-red b{color:#dc2626}.mstat.b-blue b{color:#1d4ed8}
+.inv-no{font-weight:700;color:#1d4ed8;text-decoration:underline}
+@media(max-width:800px){.mstats{grid-template-columns:repeat(2,1fr)}}
+.fltact a.btn{text-decoration:none}

@@ -28,45 +28,106 @@ pages.dashboard = async function (el) {
 };
 
 // ---------- invoices & returns ----------
+// shared helpers for the sales invoices / sales returns list pages
+const PAYL = { cash: ['نقدي', 'green'], credit: ['آجل', 'red'], card: ['فيزا', 'blue'], mixed: ['كاش + فيزا', 'amber'], transfer: ['تحويل', 'purple'] };
+const mini = (c, l, v) => `<div class="mstat ${c}"><small>${l}</small><b>${v}</b></div>`;
+async function openReturnModal(saleId, done) {
+  const st = await api(`/sales/${saleId}/returnable`);
+  if (!st.items.some(i => i.returnable > 0)) throw new Error('تم إرجاع كل أصناف هذه الفاتورة');
+  modal('إرجاع من فاتورة #' + saleId, `<table><thead><tr><th>الصنف</th><th>السعر</th><th>المتاح</th><th>الإرجاع</th></tr></thead><tbody>
+    ${st.items.map(i => `<tr><td>${esc(i.name)} <small>${esc(i.unit || '')}</small></td><td>${money(i.price)}</td><td>${num(i.returnable)}</td>
+    <td>${i.sold_serials.length ? i.sold_serials.map(s => `<label class="serrow"><input type="checkbox" data-sn="${i.id}" value="${esc(s)}"> ${esc(s)}</label>`).join('')
+      : `<input name="q${i.id}" type="number" min="0" max="${i.returnable}" step="any" value="0" ${i.returnable > 0 ? '' : 'disabled'} style="width:80px">`}</td></tr>`).join('')}</tbody></table>
+    <p style="color:#64748b;font-size:13px">إذا كانت الفاتورة آجلة، يُخصم المبلغ من دين العميل أولاً والباقي يُرجع نقداً.</p>`,
+    async (d, bg) => {
+      const items = st.items.map(i => {
+        if (i.sold_serials.length) { const s = [...bg.querySelectorAll(`[data-sn="${i.id}"]:checked`)].map(x => x.value); return { sale_item_id: i.id, qty: s.length, serials: s }; }
+        return { sale_item_id: i.id, qty: Number(d['q' + i.id] || 0) };
+      }).filter(i => i.qty > 0);
+      const res = await api('/returns', 'POST', { sale_id: Number(saleId), items });
+      toast(`تم الإرجاع: ${money(res.total)} (من الدين ${money(res.debt_reduction)} / نقداً ${money(res.cash_refund)})`);
+      if (done) done();
+    }, 'تأكيد الإرجاع', { wide: true });
+}
+const IC = { eye: ICONS.search || '👁', print: ICONS.receipt || '🖶' };
+function listShell(el, title, extraFilters, newBtn) {
+  el.innerHTML = `<div class="panel flt no-print"><div class="fltrow">
+      <div class="field"><label>بحث</label><input id="q" placeholder="رقم الفاتورة أو العميل"></div>
+      <div class="field"><label>من تاريخ</label><input type="date" id="from" value="${monthStart()}"></div>
+      <div class="field"><label>إلى تاريخ</label><input type="date" id="to" value="${today()}"></div>
+      ${extraFilters}
+      <div class="field"><label>العميل</label><select id="cu"><option value="">الكل</option></select></div>
+      ${branchSel().replace('<div>','<div class="field">')}
+      <div class="fltbtns"><button class="btn" id="go">بحث</button><button class="btn sec" id="clr" title="مسح الفلاتر">×</button></div>
+    </div><div class="fltact"><button class="btn sec" id="prt">طباعة</button><button class="btn ok" id="xl">Excel</button>${newBtn}</div></div>
+    <div class="mstats" id="cards"></div>
+    <div class="panel"><div class="tablewrap"><table id="tbl"><thead id="th"></thead><tbody id="tb"></tbody></table></div></div>`;
+  $('#prt').onclick = () => printHtml(`<h2>${esc(title)}</h2>` + $('#tbl').outerHTML, title, 'table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:4px}th{background:#eee}');
+  $('#xl').onclick = () => csvOf($('#tbl'), title);
+}
 pages.invoices = async function (el) {
   const canRet = hasPerm('returns');
-  el.innerHTML = `<div class="toolbar"><div><label>من</label><input type="date" id="from" value="${monthStart()}"></div>
-    <div><label>إلى</label><input type="date" id="to" value="${today()}"></div>${branchSel()}<button class="btn" id="go" style="align-self:end">عرض</button></div>
-    <div class="panel"><h3>الفواتير</h3><div class="tablewrap"><table><thead><tr><th>#</th><th>الفرع</th><th>العميل</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th><th>الكاشير</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>
-    ${canRet ? `<div class="panel"><h3>المرتجعات</h3><div class="tablewrap"><table><thead><tr><th>#</th><th>فاتورة</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th><th>خصم من الدين</th><th>استرجاع نقدي</th></tr></thead><tbody id="rt"></tbody></table></div></div>` : ''}`;
-  const load = guard(async () => {
-    const bp = brParam();
-    const [sales, rets] = await Promise.all([api(`/sales?from=${$('#from').value}&to=${$('#to').value}&${bp}`), canRet ? api('/returns?' + bp) : []]);
-    $('#tb').innerHTML = sales.length ? sales.map(s => `<tr><td>${s.id}${s.offline ? ' <span class="badge amber" title="بيع بدون اتصال">أوفلاين</span>' : ''}</td><td>${esc(s.branch || '')}</td><td>${esc(s.customer)}</td><td>${esc(s.created_at)}</td><td>${money(s.total)}</td>
-      <td>${s.paid < s.total ? `<span class="badge amber">${money(s.paid)}</span>` : money(s.paid)}</td><td>${esc(s.cashier || '')}</td>
-      <td style="white-space:nowrap"><button class="btn sm sec" data-v="${s.id}">عرض</button>${canRet ? ` <button class="btn sm danger" data-r="${s.id}">إرجاع</button>` : ''}</td></tr>`).join('')
+  listShell(el, 'فواتير البيع', `<div class="field"><label>طريقة الدفع</label><select id="pm"><option value="">الكل</option>${Object.entries(PAYL).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></div>`,
+    hasPerm('invoices') ? '<a class="btn" href="#/newsale">+ فاتورة جديدة</a>' : '');
+  $('#th').innerHTML = '<tr><th>رقم الفاتورة</th><th>التاريخ</th><th>العميل</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>نوع الدفع</th><th class="no-print">إجراءات</th></tr>';
+  let all = [];
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase(), pm = $('#pm').value, cu = $('#cu').value;
+    const rows = all.filter(s => (!q || String(s.id) === q.replace(/^#/, '') || s.customer.toLowerCase().includes(q)) && (!pm || (s.pay_method || 'cash') === pm) && (!cu || s.customer === cu));
+    const tot = rows.reduce((a, s) => a + s.total, 0), paid = rows.reduce((a, s) => a + Math.min(s.paid, s.total), 0), rest = rows.reduce((a, s) => a + Math.max(0, s.total - s.paid), 0);
+    $('#cards').innerHTML = mini('b-blue', 'عدد الفواتير', num(rows.length)) + mini('b-green', 'إجمالي المبيعات', money(tot)) + mini('b-amber', 'المحصّل', money(paid)) + mini('b-red', 'المتبقي', money(rest));
+    $('#tb').innerHTML = rows.length ? rows.map(s => { const rem = Math.max(0, s.total - s.paid), p = PAYL[s.pay_method || 'cash'] || ['نقدي', 'green']; return `<tr>
+      <td><a href="#" class="inv-no" data-v="${s.id}">#${s.id}</a>${s.offline ? ' <span class="badge amber" title="بيع بدون اتصال">أوفلاين</span>' : ''}</td><td>${esc(String(s.created_at).slice(0, 16))}</td><td>${esc(s.customer)}</td>
+      <td><b>${money(s.total)}</b></td><td style="color:#16a34a">${money(Math.min(s.paid, s.total))}</td><td style="color:${rem > 0 ? '#dc2626' : 'inherit'}">${money(rem)}</td><td><span class="badge ${p[1]}">${p[0]}</span></td>
+      <td class="no-print" style="white-space:nowrap"><button class="btn sm sec ibtn" data-v="${s.id}" title="معاينة">معاينة</button> <button class="btn sm sec ibtn" data-p="${s.id}" title="طباعة">طباعة</button>${canRet ? ` <button class="btn sm danger" data-r="${s.id}" title="عمل مرتجع من الفاتورة">مرتجع</button>` : ''}</td></tr>`; }).join('')
       : '<tr><td class="empty" colspan="8">لا توجد فواتير</td></tr>';
-    if (canRet) $('#rt').innerHTML = rets.length ? rets.map(r => `<tr><td>${r.id}</td><td>${r.sale_id}</td><td>${esc(r.customer)}</td><td>${esc(r.created_at)}</td>
-      <td>${money(r.total)}</td><td>${money(r.debt_reduction)}</td><td>${money(r.cash_refund)}</td></tr>`).join('')
-      : '<tr><td class="empty" colspan="7">لا توجد مرتجعات</td></tr>';
+  };
+  const load = guard(async () => {
+    all = await api(`/sales?from=${$('#from').value}&to=${$('#to').value}&${brParam()}`);
+    const keep = $('#cu').value; $('#cu').innerHTML = '<option value="">الكل</option>' + [...new Set(all.map(s => s.customer))].sort().map(n => `<option ${n === keep ? 'selected' : ''}>${esc(n)}</option>`).join(''); draw();
   });
-  $('#go').onclick = load;
+  $('#go').onclick = load; $('#q').oninput = draw; $('#pm').onchange = draw; $('#cu').onchange = draw;
+  $('#clr').onclick = () => { $('#q').value = ''; $('#pm').value = ''; $('#cu').value = ''; $('#from').value = monthStart(); $('#to').value = today(); load(); };
   el.onclick = guard(async e => {
-    const { v, r } = e.target.dataset;
-    if (v) showReceiptById(v);
-    if (r) {
-      const st = await api(`/sales/${r}/returnable`);
-      if (!st.items.some(i => i.returnable > 0)) throw new Error('تم إرجاع كل أصناف هذه الفاتورة');
-      modal('إرجاع من فاتورة #' + r, `<table><thead><tr><th>الصنف</th><th>السعر</th><th>المتاح</th><th>الإرجاع</th></tr></thead><tbody>
-        ${st.items.map(i => `<tr><td>${esc(i.name)} <small>${esc(i.unit || '')}</small></td><td>${money(i.price)}</td><td>${num(i.returnable)}</td>
-        <td>${i.sold_serials.length ? i.sold_serials.map(s => `<label class="serrow"><input type="checkbox" data-sn="${i.id}" value="${esc(s)}"> ${esc(s)}</label>`).join('')
-          : `<input name="q${i.id}" type="number" min="0" max="${i.returnable}" step="any" value="0" ${i.returnable > 0 ? '' : 'disabled'} style="width:80px">`}</td></tr>`).join('')}</tbody></table>
-        <p style="color:#64748b;font-size:13px">إذا كانت الفاتورة آجلة، يُخصم المبلغ من دين العميل أولاً والباقي يُرجع نقداً.</p>`,
-        async (d, bg) => {
-          const items = st.items.map(i => {
-            if (i.sold_serials.length) { const s = [...bg.querySelectorAll(`[data-sn="${i.id}"]:checked`)].map(x => x.value); return { sale_item_id: i.id, qty: s.length, serials: s }; }
-            return { sale_item_id: i.id, qty: Number(d['q' + i.id] || 0) };
-          }).filter(i => i.qty > 0);
-          const res = await api('/returns', 'POST', { sale_id: Number(r), items });
-          toast(`تم الإرجاع: ${money(res.total)} (من الدين ${money(res.debt_reduction)} / نقداً ${money(res.cash_refund)})`);
-          load();
-        }, 'تأكيد الإرجاع', { wide: true });
-    }
+    const t = e.target.closest('[data-v],[data-p],[data-r]'); if (!t) return;
+    if (t.dataset.v) { e.preventDefault(); showReceiptById(t.dataset.v); }
+    if (t.dataset.p) printReceiptById(t.dataset.p);
+    if (t.dataset.r) openReturnModal(t.dataset.r, load);
+  });
+  await load();
+};
+
+pages.sreturns = async function (el) {
+  listShell(el, 'مرتجعات البيع', '', hasPerm('returns') ? '<button class="btn" id="newret">+ مرتجع جديد</button>' : '');
+  $('#q').placeholder = 'رقم المرتجع أو الفاتورة أو العميل';
+  $('#th').innerHTML = '<tr><th>رقم المرتجع</th><th>الفاتورة الأصلية</th><th>التاريخ</th><th>العميل</th><th>إجمالي المرتجع</th><th>مُسترد نقداً</th><th>خصم من الدين</th><th>نوع الاسترداد</th><th class="no-print">إجراءات</th></tr>';
+  let all = [];
+  const kind = r => r.cash_refund > 0 && r.debt_reduction > 0 ? ['مختلط', 'amber'] : r.debt_reduction > 0 ? ['خصم من الدين', 'red'] : ['نقدي', 'green'];
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase().replace(/^#/, ''), cu = $('#cu').value;
+    const rows = all.filter(r => (!q || String(r.id) === q || String(r.sale_id) === q || r.customer.toLowerCase().includes(q)) && (!cu || r.customer === cu));
+    $('#cards').innerHTML = mini('b-blue', 'عدد المرتجعات', num(rows.length)) + mini('b-green', 'إجمالي المرتجعات', money(rows.reduce((a, r) => a + r.total, 0))) + mini('b-amber', 'مُسترد نقداً', money(rows.reduce((a, r) => a + r.cash_refund, 0))) + mini('b-red', 'خصم من الدين', money(rows.reduce((a, r) => a + r.debt_reduction, 0)));
+    $('#tb').innerHTML = rows.length ? rows.map(r => { const k = kind(r); return `<tr><td><a href="#" class="inv-no" data-rv="${r.id}">#${r.id}</a></td><td><a href="#" class="inv-no" data-v="${r.sale_id}">#${r.sale_id}</a></td><td>${esc(String(r.created_at).slice(0, 16))}</td><td>${esc(r.customer)}</td>
+      <td><b>${money(r.total)}</b></td><td style="color:#16a34a">${money(r.cash_refund)}</td><td style="color:#dc2626">${money(r.debt_reduction)}</td><td><span class="badge ${k[1]}">${k[0]}</span></td>
+      <td class="no-print" style="white-space:nowrap"><button class="btn sm sec" data-rv="${r.id}">معاينة</button> <button class="btn sm sec" data-rp="${r.id}">طباعة</button></td></tr>`; }).join('')
+      : '<tr><td class="empty" colspan="9">لا توجد مرتجعات</td></tr>';
+  };
+  const load = guard(async () => {
+    all = await api(`/returns?from=${$('#from').value}&to=${$('#to').value}&${brParam()}`);
+    const keep = $('#cu').value; $('#cu').innerHTML = '<option value="">الكل</option>' + [...new Set(all.map(s => s.customer))].sort().map(n => `<option ${n === keep ? 'selected' : ''}>${esc(n)}</option>`).join(''); draw();
+  });
+  const retHtml = r => `<h3 style="text-align:center;margin:4px 0">مرتجع بيع #${r.id}</h3><p style="margin:2px 0">الفاتورة الأصلية: #${r.sale_id} — العميل: ${esc(r.customer)}</p><p style="margin:2px 0">التاريخ: ${esc(String(r.created_at).slice(0, 16))}</p>
+    <table><thead><tr><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr></thead><tbody>${r.items.map(i => `<tr><td>${esc(i.name)}</td><td>${num(i.qty)}</td><td>${money(i.refund)}</td></tr>`).join('')}</tbody></table>
+    <p style="margin:8px 0 0"><b>الإجمالي: ${money(r.total)}</b> — خصم من الدين: ${money(r.debt_reduction)} — نقداً: ${money(r.cash_refund)}</p>`;
+  $('#go').onclick = load; $('#q').oninput = draw; $('#cu').onchange = draw;
+  $('#clr').onclick = () => { $('#q').value = ''; $('#cu').value = ''; $('#from').value = monthStart(); $('#to').value = today(); load(); };
+  if ($('#newret')) $('#newret').onclick = () => modal('مرتجع بيع جديد', `<div class="field"><label>رقم الفاتورة الأصلية</label><input name="sid" type="number" min="1" required autofocus></div><p style="color:#64748b;font-size:13px">اكتب رقم الفاتورة ثم اختر الأصناف والكميات المرتجعة.</p>`,
+    async d => { await openReturnModal(Number(d.sid), load); }, 'متابعة');
+  el.onclick = guard(async e => {
+    const t = e.target.closest('[data-rv],[data-rp],[data-v]'); if (!t) return;
+    if (t.dataset.v) { e.preventDefault(); showReceiptById(t.dataset.v); }
+    if (t.dataset.rv) { e.preventDefault(); const r = await api('/returns/' + t.dataset.rv); const bg = modal('مرتجع #' + r.id, `<div id="rt">${retHtml(r)}</div><button type="button" class="btn sec" id="rpr" style="margin-top:10px">طباعة</button>`, null, '', { noFocus: true }); $('#rpr', bg).onclick = () => printHtml($('#rt', bg).innerHTML, 'مرتجع'); }
+    if (t.dataset.rp) { const r = await api('/returns/' + t.dataset.rp); printHtml(retHtml(r), 'مرتجع'); }
   });
   await load();
 };

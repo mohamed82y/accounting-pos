@@ -137,7 +137,7 @@ const ICONS = {
 // ---------- routing ----------
 const ROUTES = [
   ['dashboard', 'لوحة التحكم', 'dash', 'dashboard'],
-  ['pos', 'نقطة البيع', 'cart', 'pos'],
+  ['pos', 'شاشة الكاش', 'cart', 'pos'],
   ['products', 'المنتجات', 'box', 'products.view'],
   ['customers', 'العملاء', 'users', 'customers'],
   ['newsale', 'فاتورة بيع جديدة', 'receipt', 'invoices'],
@@ -146,7 +146,8 @@ const ROUTES = [
   ['quotes', 'عروض الأسعار', 'receipt', 'quotes'],
   ['newpreturn', 'مرتجع شراء جديد', 'truck', 'preturns'],
   ['preturns', 'مرتجعات الشراء', 'truck', 'preturns'],
-  ['invoices', 'الفواتير والمرتجعات', 'receipt', 'invoices'],
+  ['invoices', 'فواتير البيع', 'receipt', 'invoices'],
+  ['sreturns', 'مرتجعات البيع', 'swap', 'returns'],
   ['debts', 'الديون', 'wallet', 'debts'],
   ['purchases', 'المشتريات', 'truck', 'purchases'],
   ['suppliers', 'الموردين', 'users', 'suppliers'],
@@ -180,10 +181,10 @@ const ROUTES = [
   ['subs', 'لوحة المالك (إدارة الاشتراكات)', 'users', 'cloud_owner'],
 ];
 const NAV_GROUPS = [
-  { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['newsale', 'newquote', 'quotes', 'invoices', 'customers', 'debts'] },
+  { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['pos', 'newsale', 'invoices', 'customers', 'quotes', 'sreturns'] },
   { key: 'purchases', label: 'المشتريات', icon: 'cart', cls: 'c-buy', items: ['newpurchase', 'purchases', 'newpreturn', 'preturns', 'suppliers'] },
   { key: 'stock', label: 'الأصناف والمخزون', icon: 'box', cls: 'c-stock', items: ['products', 'categories', 'stkvouchers', 'stkadj', 'stkin', 'stkout', 'serials', 'transfers'] },
-  { key: 'cash', label: 'الصندوق', icon: 'wallet', cls: 'c-cash', items: ['cashbook', 'rcpt', 'vpay', 'dcust', 'dsupp', 'cashops'] },
+  { key: 'cash', label: 'الصندوق', icon: 'wallet', cls: 'c-cash', items: ['cashbook', 'rcpt', 'vpay', 'dcust', 'dsupp', 'debts', 'cashops'] },
   { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports', 'rprofit', 'rcashier', 'ritems', 'rdues', 'rinv', 'rstore', 'rsmove'] },
   { key: 'acct', label: 'المحاسبة', icon: 'book', cls: 'c-acct', items: ['journal', 'trial'] },
   { key: 'admin', label: 'الإدارة', icon: 'gear', cls: 'c-admin', items: ['branches', 'settings', 'users', 'subs'] },

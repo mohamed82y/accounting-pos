@@ -207,10 +207,17 @@ module.exports = (app, auth) => {
     res.json(out);
   }));
   app.get('/api/returns', auth, need('returns', 'invoices'), wrap((req, res) => {
-    const br = branchScope(req);
+    const br = branchScope(req), { from, to } = req.query;
     res.json(db.prepare(
       `SELECT r.*,COALESCE(c.name,'زبون نقدي') customer FROM returns r JOIN sales s ON s.id=r.sale_id
-       LEFT JOIN customers c ON c.id=s.customer_id WHERE (?=0 OR r.branch_id=?) ORDER BY r.id DESC LIMIT 300`).all(br, br));
+       LEFT JOIN customers c ON c.id=s.customer_id WHERE (?=0 OR r.branch_id=?)
+         AND (? IS NULL OR date(r.created_at)>=date(?)) AND (? IS NULL OR date(r.created_at)<=date(?)) ORDER BY r.id DESC LIMIT 500`
+    ).all(br, br, from || null, from || null, to || null, to || null));
+  }));
+  app.get('/api/returns/:id', auth, need('returns', 'invoices'), wrap((req, res) => {
+    const r = db.prepare(`SELECT r.*,COALESCE(c.name,'زبون نقدي') customer FROM returns r JOIN sales s ON s.id=r.sale_id LEFT JOIN customers c ON c.id=s.customer_id WHERE r.id=?`).get(req.params.id);
+    if (!r) throw bad('المرتجع غير موجود', 404);
+    res.json({ ...r, items: db.prepare('SELECT name,qty,refund FROM return_items WHERE return_id=? ORDER BY id').all(r.id) });
   }));
 
   // ---------- purchases ----------

@@ -90,6 +90,7 @@ function showReceipt(s) {
   $('#wa', bg).onclick = () => waSend($('#waphone', bg).value, receiptText(s), 'فاتورة ' + (s.id || ''));
 }
 async function showReceiptById(id) { showReceipt(await api('/sales/' + id)); }
+async function printReceiptById(id) { const s = await api('/sales/' + id); printHtml(receiptHtml(s), 'فاتورة', RECEIPT_CSS + paperCss()); }
 
 pages.pos = async function (el) {
   let products, customers, currencies, offlineMode = false;
