@@ -271,10 +271,11 @@ module.exports = (app, auth) => {
     res.json(out);
   }));
   app.get('/api/purchases', auth, need('purchases'), wrap((req, res) => {
-    const br = branchScope(req);
+    const br = branchScope(req), { from, to } = req.query;
     res.json(db.prepare(
       `SELECT p.*,s.name supplier,b.name branch FROM purchases p JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN branches b ON b.id=p.branch_id
-       WHERE (?=0 OR p.branch_id=?) ORDER BY p.id DESC LIMIT 300`).all(br, br));
+       WHERE (?=0 OR p.branch_id=?) AND (? IS NULL OR date(p.created_at)>=date(?)) AND (? IS NULL OR date(p.created_at)<=date(?)) ORDER BY p.id DESC LIMIT 500`
+    ).all(br, br, from || null, from || null, to || null, to || null));
   }));
   app.get('/api/purchases/:id', auth, need('purchases'), wrap((req, res) => {
     const p = db.prepare('SELECT p.*,s.name supplier FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.id=?').get(req.params.id);

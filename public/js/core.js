@@ -149,7 +149,7 @@ const ROUTES = [
   ['invoices', 'فواتير البيع', 'receipt', 'invoices'],
   ['sreturns', 'مرتجعات البيع', 'swap', 'returns'],
   ['debts', 'الديون', 'wallet', 'debts'],
-  ['purchases', 'المشتريات', 'truck', 'purchases'],
+  ['purchases', 'فواتير الشراء', 'truck', 'purchases'],
   ['suppliers', 'الموردين', 'users', 'suppliers'],
   ['transfers', 'تحويل بين الفروع', 'swap', 'transfers'],
   ['serials', 'بحث السيريال', 'barcode', 'serials'],
@@ -182,7 +182,7 @@ const ROUTES = [
 ];
 const NAV_GROUPS = [
   { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['pos', 'newsale', 'invoices', 'customers', 'quotes', 'sreturns'] },
-  { key: 'purchases', label: 'المشتريات', icon: 'cart', cls: 'c-buy', items: ['newpurchase', 'purchases', 'newpreturn', 'preturns', 'suppliers'] },
+  { key: 'purchases', label: 'المشتريات', icon: 'cart', cls: 'c-buy', items: ['newpurchase', 'purchases', 'suppliers', 'preturns'] },
   { key: 'stock', label: 'الأصناف والمخزون', icon: 'box', cls: 'c-stock', items: ['products', 'categories', 'stkvouchers', 'stkadj', 'stkin', 'stkout', 'serials', 'transfers'] },
   { key: 'cash', label: 'الصندوق', icon: 'wallet', cls: 'c-cash', items: ['cashbook', 'rcpt', 'vpay', 'dcust', 'dsupp', 'debts', 'cashops'] },
   { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports', 'rprofit', 'rcashier', 'ritems', 'rdues', 'rinv', 'rstore', 'rsmove'] },

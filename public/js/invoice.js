@@ -164,6 +164,8 @@ function invoiceScreen(kind) {
         }
         draw(); if (!lines.length) toast('لا توجد كميات متبقية للإرجاع في هذه الفاتورة', true);
       });
+      const pf = state.preturnFrom; state.preturnFrom = null;
+      if (pf) { $('#party').value = String(pf.supplier_id); fillOrig(); $('#orig').value = String(pf.purchase_id); $('#orig').onchange(); }
     }
     if (isSale) $('#tier').onchange = () => { for (const l of lines) { const p = byId.get(l.pid), u = unitsOf(p).find(x => x.name === l.unit); l.price = baseAmt(p, u); } draw(); };
     if (!isPR) $('#disc').oninput = $('#disct').onchange = sync;

@@ -50,13 +50,13 @@ async function openReturnModal(saleId, done) {
     }, 'تأكيد الإرجاع', { wide: true });
 }
 const IC = { eye: ICONS.search || '👁', print: ICONS.receipt || '🖶' };
-function listShell(el, title, extraFilters, newBtn) {
+function listShell(el, title, extraFilters, newBtn, partyLabel = 'العميل') {
   el.innerHTML = `<div class="panel flt no-print"><div class="fltrow">
       <div class="field"><label>بحث</label><input id="q" placeholder="رقم الفاتورة أو العميل"></div>
       <div class="field"><label>من تاريخ</label><input type="date" id="from" value="${monthStart()}"></div>
       <div class="field"><label>إلى تاريخ</label><input type="date" id="to" value="${today()}"></div>
       ${extraFilters}
-      <div class="field"><label>العميل</label><select id="cu"><option value="">الكل</option></select></div>
+      <div class="field"><label>${partyLabel}</label><select id="cu"><option value="">الكل</option></select></div>
       ${branchSel().replace('<div>','<div class="field">')}
       <div class="fltbtns"><button class="btn" id="go">بحث</button><button class="btn sec" id="clr" title="مسح الفلاتر">×</button></div>
     </div><div class="fltact"><button class="btn sec" id="prt">طباعة</button><button class="btn ok" id="xl">Excel</button>${newBtn}</div></div>
@@ -216,65 +216,39 @@ pages.suppliers = async function (el) {
 };
 
 // ---------- purchases ----------
+const purHtml = p => `<h3 style="text-align:center;margin:4px 0">فاتورة شراء #${p.id}</h3><p style="margin:2px 0">المورد: ${esc(p.supplier)} — التاريخ: ${esc(String(p.created_at).slice(0, 16))}</p>
+  <table><thead><tr><th>الصنف</th><th>الكمية</th><th>التكلفة</th><th>المجموع</th></tr></thead><tbody>${p.items.map(i => `<tr><td>${esc(i.name)}</td><td>${num(i.qty)} ${esc(i.unit || '')}</td><td>${money(i.cost)}</td><td>${money(i.qty * i.cost)}</td></tr>`).join('')}</tbody></table>
+  ${p.serials.length ? `<p><b>السيريال:</b> ${esc(p.serials.map(s => s.serial).join('، '))}</p>` : ''}
+  <p style="margin:8px 0 0"><b>الإجمالي: ${money(p.total)}</b> — المدفوع: ${money(p.paid)} — المتبقي: ${money(Math.max(0, p.total - p.paid))}</p>`;
 pages.purchases = async function (el) {
-  const [products, suppliers, list] = await Promise.all([api('/products'), api('/suppliers'), api('/purchases?' + (canWide() ? 'branch=' + state.branch.id : ''))]);
-  const byId = new Map(products.map(p => [p.id, p]));
-  const unitsOf = p => [{ name: p.base_unit, factor: 1 }, ...p.units];
-  let lines = [];
-  el.innerHTML = `<div class="toolbar"><button class="btn" id="new">+ فاتورة شراء جديدة</button></div>
-    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>الفرع</th><th>المورد</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th><th></th></tr></thead><tbody>
-    ${list.map(p => `<tr><td>${p.id}</td><td>${esc(p.branch || '')}</td><td>${esc(p.supplier)}</td><td>${esc(p.created_at)}</td><td>${money(p.total)}</td><td>${p.paid < p.total ? `<span class="badge amber">${money(p.paid)}</span>` : money(p.paid)}</td>
-    <td><button class="btn sm sec" data-v="${p.id}">عرض</button></td></tr>`).join('') || '<tr><td class="empty" colspan="7">لا توجد فواتير شراء</td></tr>'}</tbody></table></div></div>`;
-  el.onclick = guard(async e => {
-    const v = e.target.dataset.v; if (!v) return;
-    const p = await api('/purchases/' + v);
-    modal(`فاتورة شراء #${p.id} - ${p.supplier}`, `<table><thead><tr><th>الصنف</th><th>الكمية</th><th>التكلفة</th><th>المجموع</th></tr></thead><tbody>
-      ${p.items.map(i => `<tr><td>${esc(i.name)}</td><td>${num(i.qty)} ${esc(i.unit || '')}</td><td>${money(i.cost)}</td><td>${money(i.qty * i.cost)}</td></tr>`).join('')}</tbody></table>
-      ${p.serials.length ? `<p><b>السيريال:</b> ${esc(p.serials.map(s => s.serial).join('، '))}</p>` : ''}
-      <p>الإجمالي: <b>${money(p.total)}</b> — المدفوع: <b>${money(p.paid)}</b></p>`, null, '', { noFocus: true });
-  });
-  $('#new').onclick = () => {
-    if (!suppliers.length) return toast('أضف مورداً أولاً من شاشة الموردين', true);
-    if (!products.length) return toast('أضف منتجات أولاً', true);
-    const mk = p => ({ pid: p.id, unit: p.base_unit, qty: 1, cost: p.cost, serials: '' });
-    lines = [mk(products[0])];
-    const bg = modal('فاتورة شراء جديدة (للفرع: ' + state.branch.name + ')', `
-      <div class="field"><label>المورد</label><select name="supplier_id">${partyOptions(suppliers)}</select></div>
-      <div id="pl"></div><button type="button" class="btn sec sm" id="addl">+ صنف</button>
-      <div class="field" style="margin-top:12px"><label>المدفوع (اتركه فارغاً للدفع الكامل)</label><input name="paid" type="number" step="0.01" min="0"></div>
-      <p>الإجمالي: <b id="pt"></b></p>`, async d => {
-      const items = lines.map(l => {
-        const p = byId.get(l.pid), serials = p.track_serial ? l.serials.split(/[\s,;]+/).filter(Boolean) : undefined;
-        return { product_id: l.pid, qty: p.track_serial ? serials.length : l.qty, unit: l.unit, cost: l.cost, ...(p.track_serial ? { serials } : {}) };
-      });
-      const r = await api('/purchases', 'POST', { supplier_id: Number(d.supplier_id), items, paid: d.paid === '' ? null : Number(d.paid) });
-      toast(`تم حفظ الفاتورة، المتبقي للمورد ${money(r.balance)}`); render();
-    }, 'حفظ وإضافة للمخزون', { wide: true });
-    const drawL = () => {
-      $('#pl', bg).innerHTML = lines.map((l, i) => {
-        const p = byId.get(l.pid);
-        return `<div class="pline"><div class="cart-line"><select data-p="${i}" style="flex:2">${products.map(x => `<option value="${x.id}" ${x.id === l.pid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-          ${p.track_serial ? '' : `<select data-un="${i}">${unitsOf(p).map(u => `<option ${u.name === l.unit ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`}
-          <input type="number" min="0.001" step="any" value="${p.track_serial ? l.serials.split(/[\s,;]+/).filter(Boolean).length : l.qty}" data-q="${i}" title="الكمية" ${p.track_serial ? 'readonly' : ''}>
-          <input type="number" min="0" step="0.01" value="${l.cost}" data-c="${i}" title="تكلفة الوحدة"><button type="button" class="btn sm danger" data-r="${i}">×</button></div>
-          ${p.track_serial ? `<textarea data-s="${i}" rows="2" placeholder="أرقام السيريال (واحد لكل سطر)">${esc(l.serials)}</textarea>` : ''}</div>`;
-      }).join('');
-      $('#pt', bg).textContent = money(lines.reduce((a, l) => { const p = byId.get(l.pid); return a + (p.track_serial ? l.serials.split(/[\s,;]+/).filter(Boolean).length : l.qty) * l.cost; }, 0));
-    };
-    const pl = $('#pl', bg);
-    pl.onchange = e => {
-      const t = e.target.dataset;
-      if (t.p != null) { Object.assign(lines[t.p], mk(byId.get(Number(e.target.value)))); }
-      if (t.un != null) { const l = lines[t.un], p = byId.get(l.pid), u = unitsOf(p).find(x => x.name === e.target.value); l.unit = u.name; l.cost = Math.round(p.cost * u.factor * 10000) / 10000; }
-      if (t.q != null) lines[t.q].qty = Number(e.target.value) || 0;
-      if (t.c != null) lines[t.c].cost = Number(e.target.value) || 0;
-      drawL();
-    };
-    pl.oninput = e => { if (e.target.dataset.s != null) { lines[e.target.dataset.s].serials = e.target.value; const l = lines[e.target.dataset.s]; pl.querySelector(`[data-q="${e.target.dataset.s}"]`).value = l.serials.split(/[\s,;]+/).filter(Boolean).length; $('#pt', bg).textContent = money(lines.reduce((a, x) => { const p = byId.get(x.pid); return a + (p.track_serial ? x.serials.split(/[\s,;]+/).filter(Boolean).length : x.qty) * x.cost; }, 0)); } };
-    pl.onclick = e => { const i = e.target.dataset.r; if (i != null && lines.length > 1) { lines.splice(i, 1); drawL(); } };
-    $('#addl', bg).onclick = () => { lines.push(mk(products[0])); drawL(); };
-    drawL();
+  const canRet = hasPerm('preturns');
+  listShell(el, 'فواتير الشراء', '', '<a class="btn" href="#/newpurchase">+ فاتورة شراء جديدة</a>', 'المورد');
+  $('#q').placeholder = 'رقم الفاتورة أو المورد';
+  $('#th').innerHTML = '<tr><th>رقم الفاتورة</th><th>التاريخ</th><th>المورد</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th class="no-print">إجراءات</th></tr>';
+  let all = [];
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase().replace(/^#/, ''), cu = $('#cu').value;
+    const rows = all.filter(p => (!q || String(p.id) === q || p.supplier.toLowerCase().includes(q)) && (!cu || p.supplier === cu));
+    const rest = p => Math.max(0, p.total - p.paid);
+    $('#cards').innerHTML = mini('b-blue', 'عدد الفواتير', num(rows.length)) + mini('b-green', 'إجمالي المشتريات', money(rows.reduce((a, p) => a + p.total, 0))) + mini('b-amber', 'المدفوع', money(rows.reduce((a, p) => a + Math.min(p.paid, p.total), 0))) + mini('b-red', 'المتبقي للموردين', money(rows.reduce((a, p) => a + rest(p), 0)));
+    $('#tb').innerHTML = rows.length ? rows.map(p => `<tr><td><a href="#" class="inv-no" data-v="${p.id}">#${p.id}</a></td><td>${esc(String(p.created_at).slice(0, 16))}</td><td>${esc(p.supplier)}</td><td><b>${money(p.total)}</b></td>
+      <td style="color:#16a34a">${money(Math.min(p.paid, p.total))}</td><td style="color:${rest(p) > 0 ? '#dc2626' : 'inherit'}">${money(rest(p))}</td>
+      <td class="no-print" style="white-space:nowrap"><button class="btn sm sec" data-v="${p.id}">معاينة</button> <button class="btn sm sec" data-p="${p.id}">طباعة</button>${canRet ? ` <button class="btn sm danger" data-r="${p.id}" data-s="${p.supplier_id}">مرتجع</button>` : ''}</td></tr>`).join('')
+      : '<tr><td class="empty" colspan="7">لا توجد فواتير شراء</td></tr>';
   };
+  const load = guard(async () => {
+    all = await api(`/purchases?from=${$('#from').value}&to=${$('#to').value}&${brParam()}`);
+    const keep = $('#cu').value; $('#cu').innerHTML = '<option value="">الكل</option>' + [...new Set(all.map(s => s.supplier))].sort().map(n => `<option ${n === keep ? 'selected' : ''}>${esc(n)}</option>`).join(''); draw();
+  });
+  $('#go').onclick = load; $('#q').oninput = draw; $('#cu').onchange = draw;
+  $('#clr').onclick = () => { $('#q').value = ''; $('#cu').value = ''; $('#from').value = monthStart(); $('#to').value = today(); load(); };
+  el.onclick = guard(async e => {
+    const t = e.target.closest('[data-v],[data-p],[data-r]'); if (!t) return;
+    if (t.dataset.v) { e.preventDefault(); const p = await api('/purchases/' + t.dataset.v); const bg = modal('فاتورة شراء #' + p.id, `<div id="pv">${purHtml(p)}</div><button type="button" class="btn sec" id="ppr" style="margin-top:10px">طباعة</button>`, null, '', { noFocus: true }); $('#ppr', bg).onclick = () => printHtml($('#pv', bg).innerHTML, 'فاتورة شراء'); }
+    if (t.dataset.p) printHtml(purHtml(await api('/purchases/' + t.dataset.p)), 'فاتورة شراء');
+    if (t.dataset.r) { state.preturnFrom = { purchase_id: Number(t.dataset.r), supplier_id: Number(t.dataset.s) }; location.hash = '#/newpreturn'; }
+  });
+  await load();
 };
 
 // ---------- transfers between branches ----------

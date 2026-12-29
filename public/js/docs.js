@@ -34,18 +34,33 @@ pages.quotes = async function (el) {
 
 pages.preturns = async function (el) {
   const M = { credit: 'خصم من رصيد المورد', cash: 'استرداد نقدي', bank: 'تحويل للبنك' };
-  el.innerHTML = `<div class="toolbar no-print"><input class="grow" id="q" placeholder="بحث بالمورد أو الرقم أو الملاحظة"><select id="m"><option value="">كل الطرق</option>${Object.entries(M).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
-    <input type="date" id="from" value="${fromDay()}"><input type="date" id="to" value="${toDay()}"><button class="btn sec" id="go">عرض</button><button class="btn sec" id="prt">طباعة</button><a class="btn" href="#/newpreturn">+ مرتجع شراء جديد</a></div>
-    <div id="sum"></div><div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>التاريخ</th><th>المورد</th><th>فاتورة الشراء</th><th>الإجمالي</th><th>طريقة الاسترداد</th><th>المسترد فعلياً</th><th>ملاحظات</th><th class="no-print"></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
-  let list = [];
+  listShell(el, 'مرتجعات الشراء', `<div class="field"><label>طريقة الاسترداد</label><select id="m"><option value="">الكل</option>${Object.entries(M).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>`,
+    '<a class="btn" href="#/newpreturn">+ مرتجع شراء جديد</a>', 'المورد');
+  $('#q').placeholder = 'رقم المرتجع أو الفاتورة أو المورد';
+  $('#th').innerHTML = '<tr><th>رقم المرتجع</th><th>التاريخ</th><th>المورد</th><th>فاتورة الشراء</th><th>الإجمالي</th><th>المُسترد فعلياً</th><th>خصم من رصيد المورد</th><th>طريقة الاسترداد</th><th class="no-print">إجراءات</th></tr>';
+  let all = [];
+  const refd = r => r.cash_refund + r.bank_refund;
   const draw = () => {
-    const tot = list.reduce((a, r) => a + r.total, 0), ref = list.reduce((a, r) => a + r.cash_refund + r.bank_refund, 0);
-    $('#sum').innerHTML = `<div class="stats">${bigCard('g-blue', num(list.length), 'عدد المرتجعات', 'book')}${bigCard('g-rose', money(tot), 'إجمالي المرتجع', 'up')}${bigCard('g-green', money(ref), 'مسترد نقداً / بنكاً', 'down')}${bigCard('g-orange', money(tot - ref), 'مخصوم من أرصدة الموردين', 'tag')}</div>`;
-    $('#tb').innerHTML = list.length ? list.map(r => `<tr><td>${r.id}</td><td>${esc(r.created_at.slice(0, 16))}</td><td>${esc(r.supplier)}</td><td>${r.purchase_id ? '#' + r.purchase_id : '—'}</td><td><b>${money(r.total)}</b></td><td>${M[r.refund_method]}</td><td>${money(r.cash_refund + r.bank_refund)}</td><td>${esc(r.note || '')}</td>
-      <td class="no-print"><button class="btn sm sec" data-p="${r.id}">طباعة</button></td></tr>`).join('') : '<tr><td class="empty" colspan="9">لا توجد مرتجعات شراء</td></tr>';
+    const q = $('#q').value.trim().toLowerCase().replace(/^#/, ''), cu = $('#cu').value;
+    const list = all.filter(r => (!q || String(r.id) === q || String(r.purchase_id) === q || r.supplier.toLowerCase().includes(q)) && (!cu || r.supplier === cu));
+    $('#cards').innerHTML = mini('b-blue', 'عدد المرتجعات', num(list.length)) + mini('b-green', 'إجمالي المرتجعات', money(list.reduce((a, r) => a + r.total, 0))) + mini('b-amber', 'المُسترد', money(list.reduce((a, r) => a + refd(r), 0))) + mini('b-red', 'المتبقي للموردين (مخصوم)', money(list.reduce((a, r) => a + r.total - refd(r), 0)));
+    $('#tb').innerHTML = list.length ? list.map(r => `<tr><td><a href="#" class="inv-no" data-v="${r.id}">#${r.id}</a></td><td>${esc(String(r.created_at).slice(0, 16))}</td><td>${esc(r.supplier)}</td><td>${r.purchase_id ? '#' + r.purchase_id : '—'}</td><td><b>${money(r.total)}</b></td>
+      <td style="color:#16a34a">${money(refd(r))}</td><td style="color:#dc2626">${money(r.total - refd(r))}</td><td><span class="badge ${r.refund_method === 'credit' ? 'red' : 'green'}">${M[r.refund_method]}</span></td>
+      <td class="no-print" style="white-space:nowrap"><button class="btn sm sec" data-v="${r.id}">معاينة</button> <button class="btn sm sec" data-p="${r.id}">طباعة</button></td></tr>`).join('') : '<tr><td class="empty" colspan="9">لا توجد مرتجعات شراء</td></tr>';
   };
-  const load = guard(async () => { list = await api(`/purchase-returns?q=${encodeURIComponent($('#q').value)}&method=${$('#m').value}&from=${$('#from').value}&to=${$('#to').value}`); draw(); });
-  $('#go').onclick = load; $('#q').oninput = load; $('#m').onchange = load; $('#prt').onclick = () => window.print();
-  $('#tb').onclick = guard(async e => { const b = e.target.closest('[data-p]'); if (b) printPReturn(await api('/purchase-returns/' + b.dataset.p)); });
-  load();
+  const load = guard(async () => {
+    all = await api(`/purchase-returns?method=${$('#m').value}&from=${$('#from').value}&to=${$('#to').value}&${brParam()}`);
+    const keep = $('#cu').value; $('#cu').innerHTML = '<option value="">الكل</option>' + [...new Set(all.map(s => s.supplier))].sort().map(n => `<option ${n === keep ? 'selected' : ''}>${esc(n)}</option>`).join(''); draw();
+  });
+  $('#go').onclick = load; $('#q').oninput = draw; $('#cu').onchange = draw; $('#m').onchange = load;
+  $('#clr').onclick = () => { $('#q').value = ''; $('#cu').value = ''; $('#m').value = ''; $('#from').value = monthStart(); $('#to').value = today(); load(); };
+  el.onclick = guard(async e => {
+    const t = e.target.closest('[data-v],[data-p]'); if (!t) return;
+    if (t.dataset.p) printPReturn(await api('/purchase-returns/' + t.dataset.p));
+    if (t.dataset.v) { e.preventDefault(); const r = await api('/purchase-returns/' + t.dataset.v);
+      modal('مرتجع شراء #' + r.id, `<p>المورد: ${esc(r.supplier)} — فاتورة الشراء: ${r.purchase_id ? '#' + r.purchase_id : '—'} — ${esc(String(r.created_at).slice(0, 16))}</p>
+        <table><thead><tr><th>الصنف</th><th>الكمية</th><th>التكلفة</th></tr></thead><tbody>${r.items.map(i => `<tr><td>${esc(i.name)}</td><td>${num(i.qty)} ${esc(i.unit || '')}</td><td>${money(i.cost)}</td></tr>`).join('')}</tbody></table>
+        <p>الإجمالي: <b>${money(r.total)}</b> — ${M[r.refund_method]}</p>`, null, '', { noFocus: true }); }
+  });
+  await load();
 };
