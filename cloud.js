@@ -12,7 +12,7 @@ const getState = k => db.prepare('SELECT value FROM cloud_state WHERE key=?').ge
 const setState = (k, v) => db.prepare('INSERT INTO cloud_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
 
 // Built-in defaults (public project URL + publishable key; safe to ship) used when neither settings nor .env provide values
-const DEFAULTS = { url: 'https://supabase.co', key: 'sb_publishable_MPTCKMD-2o5mA8QjqTq7xQ_2C0t-jWP' };
+const DEFAULTS = { url: 'https://qfplzujpskqudeqmoxth.supabase.co', key: 'sb_publishable_MPTCKMD-2o5mA8QjqTq7xQ_2C0t-jWP' };
 const conf = () => ({
   url: (getCfg('url') || process.env.SUPABASE_URL || DEFAULTS.url).replace(/\/+$/, ''),
   key: getCfg('key') || process.env.SUPABASE_ANON_KEY || DEFAULTS.key,
