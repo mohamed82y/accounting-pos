@@ -9,8 +9,14 @@ const { db, wrap, bad, can, permsOf, need, getSettings, checkPassword, ROLES } =
 const PORT = process.env.PORT || 3000;
 const app = express();
 app.use(express.json({ limit: '2mb' }));
-
-
+// حماية وضع سطح المكتب: منع أي اتصال خارجي من نفس الجهاز لا يحمل التوكن الصحيح
+app.use((req, res, next) => {
+  const expectedToken = process.env.DESKTOP_TOKEN;
+  if (expectedToken && req.headers['x-desktop-token'] !== expectedToken) {
+    return res.status(403).json({ error: 'الوصول مرفوض: غير مصرح لهذا العميل بالاتصال بالخادم المحلي.' });
+  }
+  next();
+});
 // subscription ended (and enforcement is on): view / export only, no writes
 const cloudGate = require('./cloud');
 app.use('/api', (req, res, next) => {
