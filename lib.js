@@ -1,15 +1,20 @@
 'use strict';
-// Shared pieces: database + migrations, permissions, helpers.
+// Shared pieces: database + migrations + performance indexes + auto-backup, permissions, cloud sync columns, helpers.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
-
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data.db');
 const db = new DatabaseSync(DB_FILE);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+// Performance & safety pragmas
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = NORMAL;
+  PRAGMA foreign_keys = ON;
+  PRAGMA temp_store = MEMORY;
+  PRAGMA cache_size = -16000;
+`);
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-
 // ---------- migrations (safe to run on an existing database) ----------
 function addColumn(table, col, def) {
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some(r => r.name === col))
@@ -58,14 +63,25 @@ CREATE TABLE IF NOT EXISTS stock_transfers(
 CREATE TABLE IF NOT EXISTS transfer_items(
   id INTEGER PRIMARY KEY AUTOINCREMENT, transfer_id INTEGER NOT NULL REFERENCES stock_transfers(id) ON DELETE CASCADE,
   product_id INTEGER NOT NULL, name TEXT NOT NULL, qty REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS audit_log(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, username TEXT, branch_id INTEGER,
+  action TEXT NOT NULL, details TEXT DEFAULT '', status INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
 `);
 addColumn('users', 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('products', 'plu', "TEXT DEFAULT ''");
 addColumn('products', 'track_serial', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('products', 'base_unit', "TEXT NOT NULL DEFAULT 'قطعة'");
-addColumn('purchases', 'discount', 'REAL NOT NULL DEFAULT 0'); addColumn('purchases', 'pay_method', "TEXT NOT NULL DEFAULT 'cash'"); addColumn('purchases', 'pay_ref', "TEXT DEFAULT ''");
-addColumn('purchases', 'cash_paid', 'REAL NOT NULL DEFAULT 0'); addColumn('purchases', 'note', "TEXT DEFAULT ''"); addColumn('sale_items', 'line_disc', 'REAL NOT NULL DEFAULT 0'); addColumn('purchase_items', 'line_disc', 'REAL NOT NULL DEFAULT 0'); addColumn('purchase_items', 'expiry_date', 'TEXT');
-addColumn('sales', 'note', "TEXT DEFAULT ''"); addColumn('sales', 'tax', 'REAL NOT NULL DEFAULT 0'); addColumn('customers', 'credit_limit', 'REAL NOT NULL DEFAULT 0');
+addColumn('purchases', 'discount', 'REAL NOT NULL DEFAULT 0');
+addColumn('purchases', 'pay_method', "TEXT NOT NULL DEFAULT 'cash'");
+addColumn('purchases', 'pay_ref', "TEXT DEFAULT ''");
+addColumn('purchases', 'cash_paid', 'REAL NOT NULL DEFAULT 0');
+addColumn('purchases', 'note', "TEXT DEFAULT ''");
+addColumn('sale_items', 'line_disc', 'REAL NOT NULL DEFAULT 0');
+addColumn('purchase_items', 'line_disc', 'REAL NOT NULL DEFAULT 0');
+addColumn('purchase_items', 'expiry_date', 'TEXT');
+addColumn('sales', 'note', "TEXT DEFAULT ''");
+addColumn('sales', 'tax', 'REAL NOT NULL DEFAULT 0');
+addColumn('customers', 'credit_limit', 'REAL NOT NULL DEFAULT 0');
 for (const c of ['price_wholesale', 'price_a', 'price_b']) addColumn('products', c, 'REAL NOT NULL DEFAULT 0');
 for (const t of ['sales', 'purchases', 'expenses', 'returns']) addColumn(t, 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('sales', 'client_uid', 'TEXT');
@@ -75,7 +91,10 @@ addColumn('sales', 'pay_foreign', 'REAL DEFAULT 0');
 addColumn('sales', 'pay_method', "TEXT NOT NULL DEFAULT 'cash'");
 addColumn('sales', 'cash_paid', 'REAL NOT NULL DEFAULT 0');
 addColumn('sales', 'pay_ref', "TEXT DEFAULT ''");
-for (const t of ['debt_payments', 'supplier_payments']) { addColumn(t, 'method', "TEXT NOT NULL DEFAULT 'cash'"); addColumn(t, 'branch_id', 'INTEGER NOT NULL DEFAULT 1'); }
+for (const t of ['debt_payments', 'supplier_payments']) {
+  addColumn(t, 'method', "TEXT NOT NULL DEFAULT 'cash'");
+  addColumn(t, 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
+}
 db.exec(`CREATE TABLE IF NOT EXISTS cash_ops(
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, from_acct TEXT, to_acct TEXT, amount REAL NOT NULL,
   reason TEXT DEFAULT '', ref TEXT DEFAULT '', user_id INTEGER, branch_id INTEGER NOT NULL DEFAULT 1,
@@ -83,11 +102,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS cash_ops(
 if (!db.prepare("SELECT 1 FROM settings WHERE key='cash_paid_migrated'").get()) {
   db.exec("UPDATE sales SET cash_paid=paid WHERE pay_method='cash'");
   db.prepare("INSERT INTO settings(key,value) VALUES('cash_paid_migrated','1')").run();
-}if (!db.prepare("SELECT 1 FROM settings WHERE key='purch_cash_migrated'").get()) {
-  db.prepare("UPDATE purchases SET cash_paid=paid").run(); // before this version every purchase payment was treated as cash
+}
+if (!db.prepare("SELECT 1 FROM settings WHERE key='purch_cash_migrated'").get()) {
+  db.prepare("UPDATE purchases SET cash_paid=paid").run();
   db.prepare("INSERT INTO settings(key,value) VALUES('purch_cash_migrated','1')").run();
 }
-
 addColumn('sales', 'offline', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('sale_items', 'unit', "TEXT DEFAULT ''");
 addColumn('sale_items', 'factor', 'REAL NOT NULL DEFAULT 1');
@@ -96,8 +115,33 @@ addColumn('purchase_items', 'factor', 'REAL NOT NULL DEFAULT 1');
 addColumn('debt_payments', 'currency', "TEXT DEFAULT ''");
 addColumn('debt_payments', 'rate', 'REAL DEFAULT 1');
 addColumn('debt_payments', 'foreign_amount', 'REAL DEFAULT 0');
-db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_client_uid ON sales(client_uid) WHERE client_uid IS NOT NULL');
-
+// ---------- performance indexes ----------
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_client_uid ON sales(client_uid) WHERE client_uid IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS idx_sales_created ON sales(created_at);
+  CREATE INDEX IF NOT EXISTS idx_sales_customer ON sales(customer_id);
+  CREATE INDEX IF NOT EXISTS idx_sales_branch ON sales(branch_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
+  CREATE INDEX IF NOT EXISTS idx_sale_items_product ON sale_items(product_id);
+  CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode) WHERE barcode != '';
+  CREATE INDEX IF NOT EXISTS idx_products_plu ON products(plu) WHERE plu != '';
+  CREATE INDEX IF NOT EXISTS idx_products_active_cat ON products(active, category);
+  CREATE INDEX IF NOT EXISTS idx_product_units_barcode ON product_units(barcode) WHERE barcode != '';
+  CREATE INDEX IF NOT EXISTS idx_purchases_created ON purchases(created_at);
+  CREATE INDEX IF NOT EXISTS idx_purchases_supplier ON purchases(supplier_id);
+  CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase ON purchase_items(purchase_id);
+  CREATE INDEX IF NOT EXISTS idx_purchase_items_product ON purchase_items(product_id);
+  CREATE INDEX IF NOT EXISTS idx_returns_sale ON returns(sale_id);
+  CREATE INDEX IF NOT EXISTS idx_returns_created ON returns(created_at);
+  CREATE INDEX IF NOT EXISTS idx_preturns_supplier ON purchase_returns(supplier_id);
+  CREATE INDEX IF NOT EXISTS idx_quotes_status ON quotes(status, created_at);
+  CREATE INDEX IF NOT EXISTS idx_debt_payments_cust ON debt_payments(customer_id);
+  CREATE INDEX IF NOT EXISTS idx_supp_payments_supp ON supplier_payments(supplier_id);
+  CREATE INDEX IF NOT EXISTS idx_expenses_created ON expenses(created_at);
+  CREATE INDEX IF NOT EXISTS idx_cash_ops_created ON cash_ops(created_at);
+  CREATE INDEX IF NOT EXISTS idx_serials_serial ON serials(serial);
+  CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
+`);
 // ---------- helpers ----------
 const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const r3 = n => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
@@ -134,24 +178,19 @@ if (!db.prepare('SELECT 1 FROM users LIMIT 1').get())
     store_address: '', store_phone: '', receipt_paper: '80', phone_country_code: '970', scale_prefix: '20', scale_mode: 'weight', barcode_seq: '0', allow_negative_stock: '0', tax_enabled: '0', tax_rate: '16', enforce_credit: '0',
   })) ins.run(k, v);
 }
-// one-time move of the old single-warehouse quantities into branch #1
 if (!db.prepare("SELECT 1 FROM settings WHERE key='stock_migrated'").get()) {
   db.exec('INSERT OR IGNORE INTO stock(product_id,branch_id,qty) SELECT id,1,qty FROM products');
   db.prepare("INSERT INTO settings(key,value) VALUES('stock_migrated','1')").run();
 }
-// one-time rename requested by the owner: the old default store name becomes the program name
 if (!db.prepare("SELECT 1 FROM settings WHERE key='rename_shubbak'").get()) {
   db.prepare("UPDATE settings SET value='شباك ERP' WHERE key='store_name' AND value='حلا السلطان'").run();
   db.prepare("INSERT INTO settings(key,value) VALUES('rename_shubbak','1')").run();
 }
-// one-time rebrand to «حِسبة» (a name the owner chose later is left alone)
 if (!db.prepare("SELECT 1 FROM settings WHERE key='rename_hisba'").get()) {
   db.prepare("UPDATE settings SET value='حِسبة' WHERE key='store_name' AND value IN ('حلا السلطان','شباك ERP')").run();
   db.prepare("INSERT INTO settings(key,value) VALUES('rename_hisba','1')").run();
 }
 const getSettings = () => Object.fromEntries(db.prepare('SELECT key,value FROM settings').all().map(r => [r.key, r.value]));
-
-// ---------- permissions (4 levels) ----------
 // ---------- roles & permissions (stored in the database, editable from the users page) ----------
 const PERM_CATALOG = [
   { group: 'الأقسام الرئيسية', items: [['dashboard', 'لوحة التحكم'], ['pos', 'شاشة الكاشير (POS)'], ['invoices', 'فواتير البيع'], ['purchases', 'فواتير الشراء'], ['quotes', 'عروض الأسعار'],
@@ -170,10 +209,11 @@ const DEFAULT_ROLES = {
   salesrep: { label: 'مندوب مبيعات', perms: ['dashboard', 'products.view', 'customers', 'debts', 'invoices', 'quotes', 'see_price'] },
 };
 db.exec(`CREATE TABLE IF NOT EXISTS roles(key TEXT PRIMARY KEY, label TEXT NOT NULL, perms TEXT NOT NULL, builtin INTEGER NOT NULL DEFAULT 0)`);
-addColumn('users', 'perms', 'TEXT'); // per-user override (JSON array); NULL = use the role
+addColumn('users', 'perms', 'TEXT');
 if (!db.prepare('SELECT 1 FROM roles LIMIT 1').get())
   for (const [k, r] of Object.entries(DEFAULT_ROLES)) db.prepare('INSERT INTO roles(key,label,perms,builtin) VALUES(?,?,?,1)').run(k, r.label, JSON.stringify(r.perms));
-const ROLES = {}; // filled by loadRoles(), mutated in place so every module keeps a valid reference
+
+const ROLES = {};
 const permCache = new Map();
 function loadRoles() {
   for (const k of Object.keys(ROLES)) delete ROLES[k];
@@ -190,7 +230,10 @@ const permsOf = user => {
   if (!p) {
     const u = db.prepare('SELECT role,perms FROM users WHERE id=?').get(user.id);
     p = [];
-    if (u) { if (u.perms) { try { p = JSON.parse(u.perms); } catch { } } else p = (ROLES[u.role] || { perms: [] }).perms; }
+    if (u) {
+      if (u.perms) { try { p = JSON.parse(u.perms); } catch { } }
+      else p = (ROLES[u.role] || { perms: [] }).perms;
+    }
     permCache.set(user.id, p);
   }
   return p;
@@ -198,18 +241,51 @@ const permsOf = user => {
 const can = (user, perm) => { const p = permsOf(user); return p.includes('*') || p.includes(perm); };
 const need = (...perms) => (req, res, next) =>
   perms.some(p => can(req.user, p)) ? next() : res.status(403).json({ error: 'غير مصرح' });
+// ---------- stage 6: cloud sync columns (uuid / synced / owner_uid) + dirty-tracking triggers ----------
+const SYNC_TABLES = ['products', 'customers', 'suppliers', 'sales', 'purchases', 'returns', 'purchase_returns', 'quotes', 'stock_vouchers', 'stock_transfers',
+  'expenses', 'debt_payments', 'supplier_payments', 'stock_moves'];
+db.exec(`CREATE TABLE IF NOT EXISTS cloud_state(key TEXT PRIMARY KEY, value TEXT)`);
+db.exec(`CREATE TABLE IF NOT EXISTS sync_tombstones(tbl TEXT, uuid TEXT, deleted_at TEXT DEFAULT (datetime('now')), synced INTEGER DEFAULT 0, PRIMARY KEY(tbl,uuid))`);
+db.exec(`CREATE TABLE IF NOT EXISTS stock_moves(id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, product_id INTEGER NOT NULL, branch_id INTEGER NOT NULL, delta REAL NOT NULL, synced INTEGER DEFAULT 0, owner_uid TEXT, created_at TEXT DEFAULT (datetime('now','localtime')))`);
 
+function ensureSyncColumns() {
+  for (const t of SYNC_TABLES) {
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t)) continue;
+    addColumn(t, 'uuid', 'TEXT');
+    addColumn(t, 'synced', 'INTEGER DEFAULT 0');
+    addColumn(t, 'owner_uid', 'TEXT');
+    db.exec(`UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE uuid IS NULL OR uuid=''`);
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_${t}_uuid ON ${t}(uuid)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_${t}_synced ON ${t}(synced) WHERE synced=0`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_uuid AFTER INSERT ON ${t} WHEN NEW.uuid IS NULL OR NEW.uuid='' BEGIN UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE rowid=NEW.rowid; END`);
+    if (t === 'stock_moves') continue;
+    db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_dirty AFTER UPDATE ON ${t} WHEN NEW.synced IS OLD.synced BEGIN UPDATE ${t} SET synced=0 WHERE rowid=NEW.rowid; END`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_del AFTER DELETE ON ${t} WHEN OLD.uuid IS NOT NULL BEGIN INSERT OR REPLACE INTO sync_tombstones(tbl,uuid,synced) VALUES('${t}',OLD.uuid,0); END`);
+  }
+  if (!db.prepare("SELECT 1 FROM cloud_state WHERE key='stock_baseline'").get()) {
+    db.exec(`INSERT INTO stock_moves(uuid,product_id,branch_id,delta) SELECT lower(hex(randomblob(16))),product_id,branch_id,qty FROM stock WHERE qty!=0`);
+    db.exec(`INSERT INTO cloud_state(key,value) VALUES('stock_baseline','1')`);
+  }
+  try {
+    db.exec("DELETE FROM stock_moves WHERE synced=1 AND created_at < datetime('now','localtime','-60 days')");
+  } catch {}
+}
+ensureSyncColumns();
 // ---------- stock ----------
 const getStock = (pid, bid) => db.prepare('SELECT qty FROM stock WHERE product_id=? AND branch_id=?').get(pid, bid)?.qty ?? 0;
-const logMove = (pid, bid, delta) => { if (delta) db.prepare("INSERT INTO stock_moves(uuid,product_id,branch_id,delta,synced) VALUES(lower(hex(randomblob(16))),?,?,?,0)").run(pid, bid, r3(delta)); };
+const logMove = (pid, bid, delta) => {
+  if (delta) db.prepare("INSERT INTO stock_moves(uuid,product_id,branch_id,delta,synced) VALUES(lower(hex(randomblob(16))),?,?,?,0)").run(pid, bid, r3(delta));
+};
 const addStock = (pid, bid, delta) => {
   const r = db.prepare('INSERT INTO stock(product_id,branch_id,qty) VALUES(?,?,?) ON CONFLICT(product_id,branch_id) DO UPDATE SET qty=ROUND(qty+excluded.qty,3)').run(pid, bid, r3(delta));
-  logMove(pid, bid, r3(delta)); return r;
+  logMove(pid, bid, r3(delta));
+  return r;
 };
 const setStock = (pid, bid, qty) => {
   const old = getStock(pid, bid);
   const r = db.prepare('INSERT INTO stock(product_id,branch_id,qty) VALUES(?,?,?) ON CONFLICT(product_id,branch_id) DO UPDATE SET qty=excluded.qty').run(pid, bid, r3(qty));
-  logMove(pid, bid, r3(r3(qty) - old)); return r;
+  logMove(pid, bid, r3(r3(qty) - old));
+  return r;
 };
 const serialLog = (serialId, event, refId, branchId, note = '') =>
   db.prepare('INSERT INTO serial_log(serial_id,event,ref_id,branch_id,note) VALUES(?,?,?,?,?)').run(serialId, event, refId ?? null, branchId ?? null, note);
@@ -220,7 +296,7 @@ function customerDebts(id) {
     `SELECT c.id,c.name,c.phone,c.address,c.credit_limit,
        COALESCE((SELECT SUM(total-paid) FROM sales WHERE customer_id=c.id),0) AS owed,
        COALESCE((SELECT SUM(amount) FROM debt_payments WHERE customer_id=c.id),0)
-       + COALESCE((SELECT SUM(r.debt_reduction) FROM returns r JOIN sales s ON s.id=r.sale_id WHERE s.customer_id=c.id),0) AS repaid
+              + COALESCE((SELECT SUM(r.debt_reduction) FROM returns r JOIN sales s ON s.id=r.sale_id WHERE s.customer_id=c.id),0) AS repaid
      FROM customers c ${id ? 'WHERE c.id=?' : ''} ORDER BY c.name`).all(...(id ? [id] : []));
   return rows.map(r => ({ ...r, debt: round2(r.owed - r.repaid) }));
 }
@@ -233,13 +309,11 @@ function supplierBalances(id) {
      FROM suppliers s ${id ? 'WHERE s.id=?' : ''} ORDER BY s.name`).all(...(id ? [id] : []));
   return rows.map(r => ({ ...r, balance: round2(r.owed - r.repaid) }));
 }
-// rate of a foreign currency against the store currency (1 unit of `code` = rate × base)
 function currencyRate(code) {
   const c = db.prepare('SELECT rate FROM currencies WHERE code=?').get(code);
   if (!c) throw bad('عملة غير معروفة');
   return c.rate;
 }
-// which branch(es) a listing/report covers: 0 = all branches (only for managers/accountants), otherwise one branch id
 function branchScope(req) {
   const q = req.query.branch;
   const wide = can(req.user, '*') || can(req.user, 'reports');
@@ -249,36 +323,34 @@ function branchScope(req) {
 }
 const todayStr = () => new Date().toLocaleDateString('sv');
 
-
-// ---- stage 6: cloud sync columns (uuid / synced / owner_uid) + dirty-tracking triggers ----
-// NOTE: sales/purchases already have user_id = LOCAL cashier, so the cloud account isolation column is owner_uid.
-// Stock is synced as an append-only ledger (stock_moves): every addStock/setStock logs a delta, deltas commute across devices.
-const SYNC_TABLES = ['products', 'customers', 'suppliers', 'sales', 'purchases', 'returns', 'purchase_returns', 'quotes', 'stock_vouchers', 'stock_transfers',
-  'expenses', 'debt_payments', 'supplier_payments', 'stock_moves'];
-db.exec(`CREATE TABLE IF NOT EXISTS cloud_state(key TEXT PRIMARY KEY, value TEXT)`);
-db.exec(`CREATE TABLE IF NOT EXISTS sync_tombstones(tbl TEXT, uuid TEXT, deleted_at TEXT DEFAULT (datetime('now')), synced INTEGER DEFAULT 0, PRIMARY KEY(tbl,uuid))`);
-db.exec(`CREATE TABLE IF NOT EXISTS stock_moves(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, branch_id INTEGER NOT NULL, delta REAL NOT NULL, created_at TEXT DEFAULT (datetime('now','localtime')))`);
-function ensureSyncColumns() { // idempotent; also called after the route modules created their own tables
-  for (const t of SYNC_TABLES) {
-    if (!db.prepare('SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=?').get(t)) continue;
-    addColumn(t, 'uuid', 'TEXT'); addColumn(t, 'synced', 'INTEGER DEFAULT 0'); addColumn(t, 'owner_uid', 'TEXT');
-    db.exec(`UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE uuid IS NULL OR uuid=''`);
-    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_${t}_uuid ON ${t}(uuid)`);
-    db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_uuid AFTER INSERT ON ${t} WHEN NEW.uuid IS NULL OR NEW.uuid='' BEGIN UPDATE ${t} SET uuid=lower(hex(randomblob(16))) WHERE rowid=NEW.rowid; END`);
-    if (t === 'stock_moves') continue; // append-only: no dirty/tombstone triggers
-    db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_dirty AFTER UPDATE ON ${t} WHEN NEW.synced IS OLD.synced BEGIN UPDATE ${t} SET synced=0 WHERE rowid=NEW.rowid; END`);
-    db.exec(`CREATE TRIGGER IF NOT EXISTS tg_${t}_del AFTER DELETE ON ${t} WHEN OLD.uuid IS NOT NULL BEGIN INSERT OR REPLACE INTO sync_tombstones(tbl,uuid,synced) VALUES('${t}',OLD.uuid,0); END`);
-  }
-  // one-time opening balance so the ledger equals the current stock
-  if (!db.prepare("SELECT 1 FROM cloud_state WHERE key='stock_baseline'").get()) {
-    db.exec(`INSERT INTO stock_moves(product_id,branch_id,delta) SELECT product_id,branch_id,qty FROM stock WHERE qty!=0`);
-    db.exec(`UPDATE stock_moves SET uuid=lower(hex(randomblob(16))) WHERE uuid IS NULL`);
-    db.exec(`INSERT INTO cloud_state(key,value) VALUES('stock_baseline','1')`);
+// ---------- automatic daily local backup (keeps last 7 days) & clean shutdown ----------
+function runDailyAutoBackup() {
+  try {
+    const dir = path.join(path.dirname(DB_FILE), 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toLocaleDateString('sv');
+    const target = path.join(dir, `hisba-${stamp}.db`);
+    if (!fs.existsSync(target)) {
+      db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+      const files = fs.readdirSync(dir)
+        .filter(f => f.startsWith('hisba-') && f.endsWith('.db'))
+        .sort();
+      while (files.length > 7) {
+        try { fs.unlinkSync(path.join(dir, files.shift())); } catch {}
+      }
+    }
+  } catch (e) {
+    console.error('Auto backup skipped:', e.message);
   }
 }
-ensureSyncColumns();
-
+runDailyAutoBackup();
+function closeDb() {
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    db.close();
+  } catch {}
+}
 module.exports = {
   SYNC_TABLES, ensureSyncColumns, db, DB_FILE, round2, r3, bad, wrap, tx, hashPassword, checkPassword, getSettings,
-  ROLES, PERM_CATALOG, ALL_PERMS, loadRoles, clearPermCache: () => permCache.clear(), can, permsOf, need, getStock, addStock, setStock, serialLog, customerDebts, supplierBalances, currencyRate, todayStr, branchScope,
+  ROLES, PERM_CATALOG, ALL_PERMS, loadRoles, clearPermCache: () => permCache.clear(), can, permsOf, need, getStock, addStock, setStock, serialLog, customerDebts, supplierBalances, currencyRate, todayStr, branchScope, closeDb,
 };
