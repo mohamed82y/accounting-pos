@@ -499,3 +499,15 @@ td,th,.stat .num,.num,input[type=number],.hbar b,.sumrow b,.grand{font-variant-n
 .inv-no{font-weight:700;color:#1d4ed8;text-decoration:underline}
 @media(max-width:800px){.mstats{grid-template-columns:repeat(2,1fr)}}
 .fltact a.btn{text-decoration:none}
+
+/* stock pages (categories, vouchers) */
+.catbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.catcount{color:#64748b}.catcount b{color:#2563eb}
+.catcard{display:block!important;border:1px solid #e2e8f0;border-top:4px solid #64748b;border-inline-start:1px solid #e2e8f0!important;padding:14px 16px}
+.cathead{display:flex;gap:12px;align-items:center}.cico{width:40px;height:40px;border-radius:10px;background:#f1f5f9;display:grid;place-items:center;color:#475569}.cico svg{width:20px;height:20px}
+.catact{display:flex;gap:8px;margin-top:12px;align-items:center}.cedit{flex:1;background:#fff}.cdel{background:#fff!important;color:#dc2626!important;border:1px solid #fecaca}
+.catgrid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.svbar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}.svfilter,.svact{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.svfilter select{min-width:160px}
+.svpage{display:grid;grid-template-columns:1fr 280px;gap:14px;align-items:start}.svmain{display:flex;flex-direction:column;gap:14px;min-width:0}
+.svside{position:sticky;top:12px}.svside .body{padding:14px}.svsum{line-height:1.9;font-size:14px;margin-bottom:12px}.svsum b{font-weight:700}
+@media(max-width:900px){.svpage{grid-template-columns:1fr}.svside{position:static}}
+.catact svg,.svbar svg,.svside svg,.cico svg{width:16px;height:16px;vertical-align:-3px}.cico svg{width:20px;height:20px}

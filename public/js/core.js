@@ -130,6 +130,11 @@ const ICONS = {
   book: ic('<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3V4zM5 17a3 3 0 013-3h11M9 8h6"/>'),
   down: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v10M8 13l4 4 4-4"/>'),
   up: ic('<circle cx="12" cy="12" r="9"/><path d="M12 17V7M8 11l4-4 4 4"/>'),
+  edit: ic('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>'),
+  trash: ic('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'),
+  filter: ic('<path d="M3 4h18l-7 8v6l-4 2v-8z"/>'),
+  save: ic('<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><rect x="8" y="13" width="8" height="8"/>'),
+  back: ic('<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'),
   tag: ic('<path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.500" cy="8.500" r="1.200"/>'),
   barcode: ic('<path d="M4 5v14M8 5v14M12 5v14M16 5v14M20 5v14"/>'),
 };
@@ -138,7 +143,7 @@ const ICONS = {
 const ROUTES = [
   ['dashboard', 'لوحة التحكم', 'dash', 'dashboard'],
   ['pos', 'شاشة الكاش', 'cart', 'pos'],
-  ['products', 'المنتجات', 'box', 'products.view'],
+  ['products', 'قائمة الأصناف', 'box', 'products.view'],
   ['customers', 'العملاء', 'users', 'customers'],
   ['newsale', 'فاتورة بيع جديدة', 'receipt', 'invoices'],
   ['newpurchase', 'فاتورة شراء جديدة', 'truck', 'purchases'],
@@ -154,7 +159,7 @@ const ROUTES = [
   ['transfers', 'تحويل بين الفروع', 'swap', 'transfers'],
   ['serials', 'بحث السيريال', 'barcode', 'serials'],
   ['categories', 'الفئات', 'tag', 'products.view'],
-  ['stkvouchers', 'سندات وتسويات المخزون', 'book', 'products.view'],
+  ['stkvouchers', 'تسوية المخزون', 'swap', 'products.view'],
   ['stkadj', 'تسوية المخزون (جرد)', 'swap', 'products.edit'],
   ['stkin', 'سند إدخال', 'down', 'products.edit'],
   ['stkout', 'سند إخراج', 'up', 'products.edit'],
@@ -183,7 +188,7 @@ const ROUTES = [
 const NAV_GROUPS = [
   { key: 'sales', label: 'المبيعات', icon: 'trend', cls: 'c-sales', items: ['pos', 'newsale', 'invoices', 'customers', 'quotes', 'sreturns'] },
   { key: 'purchases', label: 'المشتريات', icon: 'cart', cls: 'c-buy', items: ['newpurchase', 'purchases', 'suppliers', 'preturns'] },
-  { key: 'stock', label: 'الأصناف والمخزون', icon: 'box', cls: 'c-stock', items: ['products', 'categories', 'stkvouchers', 'stkadj', 'stkin', 'stkout', 'serials', 'transfers'] },
+  { key: 'stock', label: 'الأصناف والمخزون', icon: 'box', cls: 'c-stock', items: ['products', 'categories', 'stkvouchers', 'stkin', 'stkout'] },
   { key: 'cash', label: 'الصندوق', icon: 'wallet', cls: 'c-cash', items: ['cashbook', 'rcpt', 'vpay', 'dcust', 'dsupp', 'debts', 'cashops'] },
   { key: 'reports', label: 'التقارير', icon: 'chart', cls: 'c-rep', items: ['reports', 'rprofit', 'rcashier', 'ritems', 'rdues', 'rinv', 'rstore', 'rsmove'] },
   { key: 'acct', label: 'المحاسبة', icon: 'book', cls: 'c-acct', items: ['journal', 'trial'] },
@@ -255,7 +260,7 @@ async function render() {
         <div class="pinned">${exp ? `<a href="#/expenses" class="pin ${route[0] === 'expenses' ? 'active' : ''}">${ICONS.money}<span>المصاريف والإيرادات الأخرى</span></a>` : ''}</div>
         <div class="usercard"><span class="avatar">${esc((state.user.name || '?').slice(0, 1))}</span><div><b>${esc(state.user.name)}</b><small>${esc(roleName)}</small></div><button type="button" id="logout" title="خروج">${ICONS.out}</button></div>
       </aside>${flyHtml}<div id="flyback" hidden></div>`}
-      <main id="main"><div id="offbar" class="offbar hidden"></div><div id="subbar" class="subbar hidden"></div>${isPos ? '' : `<div class="pagehead no-print"><h1>${route[1]}</h1><div class="headinfo">${headInfo}</div></div>`}<div id="page">جارٍ التحميل...</div></main>
+      <main id="main"><div id="offbar" class="offbar hidden"></div><div id="subbar" class="subbar hidden"></div>${isPos ? '' : `<div class="pagehead no-print"><h1>${({ categories: 'فئات الأصناف', stkin: 'سند إدخال مخزني', stkout: 'سند إخراج مخزني', stkadj: 'تسوية جرد مخزني' })[route[0]] || route[1]}</h1><div class="headinfo">${headInfo}</div></div>`}<div id="page">جارٍ التحميل...</div></main>
     </div>`;
   if (isPos) {
     const tick = () => { const e = $('#pclock'); if (e) e.textContent = new Date().toLocaleTimeString('en-GB'); };
