@@ -194,3 +194,9 @@ async function updateSub(uid, p) {
 
 let timer = null;
 function startAuto() {
+  const tick = () => { const c = conf(); if (c.email && c.password && c.url) checkOnline().catch(() => {}); };
+  timer = setInterval(tick, 10 * 60 * 1000);
+  timer.unref?.();
+  setTimeout(tick, 3000).unref?.();
+}
+module.exports = { DEFAULTS, listSubs, updateSub, conf, client, checkOnline, checkLocal, login, status, readOnly, enforce, setCfg, getCfg, getState, setState, startAuto, isNet };
