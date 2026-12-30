@@ -2,13 +2,17 @@
 const { app, BrowserWindow, Menu, shell, session } = require('electron');
 const path = require('path');
 const crypto = require('crypto');
+
 if (!app.requestSingleInstanceLock()) { app.quit(); }
+
 let win;
 async function boot() {
   process.env.DB_FILE = path.join(app.getPath('userData'), 'data.db'); // survives app updates
+
   // توليد توكن عشوائي لوضع سطح المكتب وحفظه في متغيرات البيئة
   const desktopToken = crypto.randomBytes(32).toString('hex');
   process.env.DESKTOP_TOKEN = desktopToken;
+
   // حقن التوكن تلقائياً في ترويسة كل طلب يخرج من نافذة التطبيق إلى الخادم المحلي
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['http://127.0.0.1:*/*'] },
@@ -17,7 +21,10 @@ async function boot() {
       callback({ requestHeaders: details.requestHeaders });
     }
   );
+
   const server = require('./server.js');
+  require('./sync').startAuto();
+
   const http = await new Promise(res => { const s = server.listen(0, '127.0.0.1', () => res(s)); });
   const url = `http://127.0.0.1:${http.address().port}/`;
   Menu.setApplicationMenu(null);
