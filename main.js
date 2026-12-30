@@ -11,7 +11,20 @@ async function boot() {
   const http = await new Promise(res => { const s = server.listen(0, '127.0.0.1', () => res(s)); });
   const url = `http://127.0.0.1:${http.address().port}/`;
   Menu.setApplicationMenu(null);
-  win = new BrowserWindow({ width: 1366, height: 800, minWidth: 900, minHeight: 600, autoHideMenuBar: true, title: 'حِسبة', icon: path.join(__dirname, 'public', 'icon.png') });
+    win = new BrowserWindow({
+    width: 1366,
+    height: 800,
+    minWidth: 900,
+    minHeight: 600,
+    autoHideMenuBar: true,
+    title: 'حِسبة',
+    icon: path.join(__dirname, 'public', 'icon.png'),
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false
+    }
+  });
   win.loadURL(url);
   win.webContents.setWindowOpenHandler(({ url: u }) => {
     if (u.startsWith(url) || u === 'about:blank') return { action: 'allow' }; // receipt print window
