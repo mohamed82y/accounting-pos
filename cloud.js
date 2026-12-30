@@ -12,17 +12,19 @@ const getState = k => db.prepare('SELECT value FROM cloud_state WHERE key=?').ge
 const setState = (k, v) => db.prepare('INSERT INTO cloud_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
 
 // Built-in defaults (public project URL + publishable key; safe to ship) used when neither settings nor .env provide values
-const DEFAULTS = { url: 'https://qfplzujpskqudeqmoxth.supabase.co', key: 'sb_publishable_MPTCKMD-2o5mA8QjqTq7xQ_2C0t-jWP' };
+const DEFAULTS = { url: 'https://supabase.co', key: 'sb_publishable_MPTCKMD-2o5mA8QjqTq7xQ_2C0t-jWP' };
 const conf = () => ({
   url: (getCfg('url') || process.env.SUPABASE_URL || DEFAULTS.url).replace(/\/+$/, ''),
   key: getCfg('key') || process.env.SUPABASE_ANON_KEY || DEFAULTS.key,
-  email: getCfg('email').trim(), password: getCfg('password'),
+  email: getCfg('email').trim(),
+  password: getCfg('password'),
 });
 const client = (c = conf()) => createClient(c.url, c.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 
 // ---- sealed cache: AES-256-GCM, key bound to this machine + a random per-database salt ----
 function sealKey() {
-  let salt = getState('seal_salt'); if (!salt) { salt = crypto.randomBytes(16).toString('hex'); setState('seal_salt', salt); }
+  let salt = getState('seal_salt');
+  if (!salt) { salt = crypto.randomBytes(16).toString('hex'); setState('seal_salt', salt); }
   return crypto.scryptSync('hisba-cloud-v1|' + os.hostname() + '|' + (process.env.HISBA_SEAL || ''), salt, 32);
 }
 function seal(obj) {
@@ -33,7 +35,8 @@ function seal(obj) {
 function open(s) {
   try {
     const [iv, tag, enc] = String(s || '').split('.').map(x => Buffer.from(x, 'base64'));
-    const d = crypto.createDecipheriv('aes-256-gcm', sealKey(), iv); d.setAuthTag(tag);
+    const d = crypto.createDecipheriv('aes-256-gcm', sealKey(), iv);
+    d.setAuthTag(tag);
     return JSON.parse(Buffer.concat([d.update(enc), d.final()]).toString('utf8'));
   } catch { return null; }
 }
@@ -55,18 +58,28 @@ function checkLocal() {
   return { reason: 'ok', ...base };
 }
 
-const friendly = m => /not confirmed/i.test(m) ? 'يجب تأكيد البريد الإلكتروني أولاً' : /invalid login|invalid_credentials|credentials/i.test(m) ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة' : (m || 'تعذر تسجيل الدخول');
+const friendly = m => /not confirmed/i.test(m)
+  ? 'يجب تأكيد البريد الإلكتروني أولاً'
+  : /invalid login|invalid_credentials|credentials/i.test(m)
+    ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة'
+    : (m || 'تعذر تسجيل الدخول');
+
 const isNet = e => /fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|timeout|network|abort/i.test(String(e && (e.message || e.cause?.message || e)));
 
 // Online check: auth -> server time -> subscription row for this user_id.
 async function checkOnline(email, password) {
-  const c = conf(); email = (email || c.email); password = password || c.password;
+  const c = conf();
+  email = (email || c.email);
+  password = password || c.password;
   if (!c.url || !c.key) return { reason: 'error', message: 'أدخل رابط Supabase والمفتاح في إعدادات السحابة' };
   if (!email || !password) return { reason: 'needLogin', message: '' };
   try {
     const sb = client(c);
     const { data: a, error: ae } = await sb.auth.signInWithPassword({ email, password });
-    if (ae) { if (isNet(ae)) return { reason: 'offline' }; return { reason: 'needLogin', message: friendly(ae.message) }; }
+    if (ae) {
+      if (isNet(ae)) return { reason: 'offline' };
+      return { reason: 'needLogin', message: friendly(ae.message) };
+    }
     const uid = a.user.id;
     try { const { data: ow } = await sb.rpc('is_owner'); setState('cloud_owner', ow === true ? '1' : '0'); } catch { }
     const { data: t, error: te } = await sb.rpc('get_server_time');
@@ -89,40 +102,50 @@ async function checkOnline(email, password) {
 
 // Cloud login used by the login screen. Only the account linked in cloud settings may enter.
 async function login(email, password) {
-  const c = conf(); email = String(email || '').trim(); const linked = c.email.toLowerCase();
+  const c = conf();
+  email = String(email || '').trim();
+  const linked = c.email.toLowerCase();
   if (!linked) return { error: 'لم يُربط حساب سحابي بهذا البرنامج. سجّل الدخول محلياً واربط الحساب من الإعدادات أولاً.' };
   if (email.toLowerCase() !== linked) return { error: 'هذا الحساب غير مرتبط بهذا البرنامج' };
   const r = await checkOnline(email, password);
   if (r.reason === 'needLogin') return { error: r.message || 'بيانات الدخول غير صحيحة' };
   if (r.reason === 'error') return { error: r.message };
   if (r.reason === 'offline') {
-    // offline: accept only if the password equals the stored one and a valid local cache exists
-    if (c.password && password === c.password && checkLocal()) return { ok: true, offline: true, sub: checkLocal() };
-    return { error: 'لا يوجد اتصال بالإنترنت' };
+    if (c.password && password === c.password && checkLocal()?.reason === 'ok') {
+      return { ok: true, offline: true, sub: checkLocal() };
+    }
+    return { error: 'لا يوجد اتصال بالإنترنت أو انتهت صلاحية الجلسة المحلية' };
   }
-  setCfg('password', password); // so background checks and sync can re-authenticate
+  setCfg('password', password);
   return { ok: true, sub: r };
 }
 
 const enforce = () => getCfg('sub_enforce') === '1';
-// Synchronous gate used by the API: true => block writes (subscription ended).
+
+// Synchronous gate used by the API: true => block writes (subscription ended or clock tampered).
 function readOnly() {
   if (!enforce()) return false;
+  if (!conf().email) return true;
   const l = checkLocal();
-  return !!l && l.reason !== 'ok';
+  return !l || l.reason !== 'ok';
 }
+
 async function status(force) {
-  const c = conf(); const out = { owner: !!c.email && getState('cloud_owner') === '1', linked: !!c.email, email: c.email, enforce: enforce(), configured: !!(c.url && c.key) };
+  const c = conf();
+  const out = { owner: !!c.email && getState('cloud_owner') === '1', linked: !!c.email, email: c.email, enforce: enforce(), configured: !!(c.url && c.key) };
   let r = null;
   if (force && c.email && c.password) r = await checkOnline();
-  if (!r || r.reason === 'offline' || r.reason === 'error') { const l = checkLocal(); r = l ? { ...l, offline: r && r.reason === 'offline' } : (r || { reason: c.email ? 'unknown' : 'none' }); }
+  if (!r || r.reason === 'offline' || r.reason === 'error') {
+    const l = checkLocal();
+    r = l ? { ...l, offline: r && r.reason === 'offline' } : (r || { reason: c.email ? 'unknown' : 'none' });
+  }
   return { ...r, ...out, readonly: readOnly() };
 }
 
-
-// ---- owner panel: manage every subscriber's row directly in Supabase (allowed only when rpc is_owner() is true; RLS enforces it too) ----
+// ---- owner panel: manage every subscriber's row directly in Supabase ----
 async function ownerClient() {
-  const c = conf(); if (!c.url || !c.key || !c.email || !c.password) throw new Error('اربط الحساب السحابي أولاً');
+  const c = conf();
+  if (!c.url || !c.key || !c.email || !c.password) throw new Error('اربط الحساب السحابي أولاً');
   const sb = client(c);
   const { error } = await sb.auth.signInWithPassword({ email: c.email, password: c.password });
   if (error) throw new Error(isNet(error) ? 'لا يوجد اتصال بالإنترنت' : friendly(error.message));
@@ -132,32 +155,42 @@ async function ownerClient() {
   if (data !== true) throw new Error('هذا الحساب ليس حساب المالك');
   return sb;
 }
+
 async function listSubs() {
   const sb = await ownerClient();
   const { data, error } = await sb.from('app_subscriptions').select('*').limit(1000);
   if (error) throw new Error(error.message);
-  return data.map(r => ({ user_id: r.user_id, shop_name: r.shop_name || '', phone_number: r.phone_number || '', plan_type: r.plan_type || '', is_active: r.is_active === true,
-    end: r.expires_at || r.subscription_end || null, device_id: r.device_id || null })).sort((a, b) => String(a.end).localeCompare(String(b.end)));
+  return data.map(r => ({
+    user_id: r.user_id,
+    shop_name: r.shop_name || '',
+    phone_number: r.phone_number || '',
+    plan_type: r.plan_type || '',
+    is_active: r.is_active === true,
+    end: r.expires_at || r.subscription_end || null,
+    device_id: r.device_id || null
+  })).sort((a, b) => String(a.end).localeCompare(String(b.end)));
 }
+
 async function updateSub(uid, p) {
   const sb = await ownerClient();
   const { data: rows, error } = await sb.from('app_subscriptions').select('*').eq('user_id', uid).limit(1);
-  if (error) throw new Error(error.message); if (!rows.length) throw new Error('المشترك غير موجود');
-  const row = rows[0], patch = {};
-  if (p.end) { const d = new Date(p.end); if (isNaN(d)) throw new Error('تاريخ غير صالح'); patch.subscription_end = d.toISOString(); if ('expires_at' in row) patch.expires_at = patch.subscription_end; }
+  if (error) throw new Error(error.message);
+  if (!rows.length) throw new Error('المشترك غير موجود');
+  const patch = {};
+  if (p.end) {
+    const d = new Date(p.end);
+    if (isNaN(d)) throw new Error('تاريخ غير صالح');
+    patch.subscription_end = d.toISOString();
+    // Note: expires_at is generated automatically in DB from subscription_end
+  }
   if (typeof p.is_active === 'boolean') patch.is_active = p.is_active;
   if (p.plan_type) patch.plan_type = String(p.plan_type);
   if (!Object.keys(patch).length) throw new Error('لا يوجد تعديل');
   const { data, error: ue } = await sb.from('app_subscriptions').update(patch).eq('user_id', uid).select();
-  if (ue) throw new Error(ue.message); if (!data || !data.length) throw new Error('لم يتم التعديل (تحقق من سياسات RLS)');
+  if (ue) throw new Error(ue.message);
+  if (!data || !data.length) throw new Error('لم يتم التعديل (تحقق من سياسات RLS)');
   return { user_id: uid, ...patch };
 }
 
 let timer = null;
 function startAuto() {
-  const tick = () => { const c = conf(); if (c.email && c.password && c.url) checkOnline().catch(() => {}); };
-  timer = setInterval(tick, 10 * 60 * 1000); timer.unref?.();
-  setTimeout(tick, 3000).unref?.();
-}
-
-module.exports = { DEFAULTS, listSubs, updateSub, conf, client, checkOnline, checkLocal, login, status, readOnly, enforce, setCfg, getCfg, getState, setState, startAuto, isNet };
