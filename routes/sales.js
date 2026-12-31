@@ -133,6 +133,7 @@ module.exports = (app, auth) => {
     ).get(req.params.id);
     if (!sale) throw Object.assign(new Error('غير موجود'), { status: 404 });
     sale.items = db.prepare('SELECT * FROM sale_items WHERE sale_id=?').all(req.params.id);
+    if (sale.customer_id) { const [c] = customerDebts(sale.customer_id); if (c) sale.customer_debt = c.debt; }
     if (!can(req.user, 'see_cost')) for (const i of sale.items) i.cost = null;
     for (const i of sale.items) i.serials = db.prepare('SELECT serial FROM serials WHERE sale_item_id=?').all(i.id).map(r => r.serial);
     res.json(sale);

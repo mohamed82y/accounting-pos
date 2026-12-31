@@ -14,67 +14,78 @@ function parseScaleBarcode(code, products) {
 
 // ---------- receipt design (cashier invoice) ----------
 const RECEIPT_CSS = `
-.rc{font-family:'Cairo',Tahoma,"Segoe UI",Arial,sans-serif;color:#111;font-size:12px;line-height:1.45;direction:rtl;background:#fff}
-.rc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;margin-bottom:6px;border-bottom:2px solid #111}
-.rc-logo{width:46px;height:46px;border-radius:50%;flex-shrink:0}
-.rc-store{font-size:21px;font-weight:700;flex:1;text-align:center}
-.rc-info{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;margin-bottom:6px}
-.rc-info div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px dotted #888;padding:1px 0}
-.rc-info span{color:#444}.rc-info b{font-weight:600}.rc-info .full{grid-column:1/-1}
-.rc-t,.rc-tot{width:100%;border-collapse:collapse;border:1px solid #111;margin-bottom:6px}
-.rc-t th,.rc-t td,.rc-tot td{border:1px solid #111;padding:2px 4px;font-size:12px}
-.rc-t th{background:#eee;font-weight:600;text-align:center}
-.rc-t td{text-align:center}.rc-t td.nm{text-align:right}.rc-t td.nm small{display:block;color:#555;font-size:10px}
-.rc-tot td:first-child{font-weight:600;width:58%}.rc-tot td:last-child{text-align:left;font-weight:700}
-.rc-tot tr.grand td{font-size:15px;background:#eee}.rc-tot tr.debt td{color:#b91c1c}
-.rc-foot{text-align:center;margin-top:8px}
-.rc-addr{border:1px solid #111;border-radius:10px;padding:4px 8px;font-weight:600}
-.rc-note{margin:6px 0 2px;font-size:11px;color:#333}
-.rc-qr svg{width:88px;height:88px;margin-top:4px}
-.rc-pend{text-align:center;color:#b45309;font-weight:600;margin-bottom:4px}
+.rc{font-family:'Cairo',Tahoma,"Segoe UI",Arial,sans-serif;color:#000;font-size:12px;line-height:1.4;direction:rtl;background:#fff}
+.rc-head{text-align:center;margin-bottom:6px}
+.rc-brand{display:flex;align-items:center;justify-content:center;gap:8px}
+.rc-brand svg{width:34px;height:34px;flex-shrink:0}
+.rc-store{font-size:24px;font-weight:700;line-height:1.2}
+.rc-sub{font-size:11px;font-weight:600;margin-top:2px}
+.rc-pend{text-align:center;font-weight:700;margin-bottom:4px}
+.rc-meta{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:4px;margin:6px 0 4px;text-align:right}
+.rc-meta div small{display:block;font-size:11px;font-weight:600}.rc-meta div b{display:block;font-size:13px;font-weight:700}
+.rc-meta .mid{text-align:center}.rc-meta .lft{text-align:left}
+.rc-name{border:1px solid #000;border-radius:10px;padding:3px 8px;margin-bottom:6px;font-weight:600}
+.rc-t,.rc-tot{width:100%;border-collapse:collapse;border:1px solid #000}
+.rc-t{margin-bottom:6px}
+.rc-t th,.rc-t td,.rc-tot td{border:1px solid #000;padding:2px 4px;font-size:12px}
+.rc-t th{background:#e5e5e5;font-weight:700;text-align:center}
+.rc-t td{text-align:center}.rc-t td.nm{text-align:right}.rc-t td.nm small{display:block;font-size:10px}
+.rc-bot{display:grid;grid-template-columns:1.1fr 1fr;gap:8px;align-items:start}
+.rc-tot td:first-child{font-weight:600;width:62%}.rc-tot td:last-child{text-align:left;font-weight:600}
+.rc-tot tr.grand td{font-size:14px;font-weight:700;background:#e5e5e5}
+.rc-follow{text-align:center}.rc-follow h4{margin:2px 0 4px;font-size:13px}
+.rc-follow .plat{font-weight:700;font-size:14px;margin-top:4px}.rc-follow .lnk{font-size:9px;direction:ltr;word-break:break-all}
+.rc-qr svg{width:92px;height:92px;display:block;margin:0 auto}
+.rc-note{margin-top:6px;font-size:11px;text-align:center}
+.rc-lic{margin-top:6px;font-size:10px}
 `;
 function paperCss() {
   return state.settings.receipt_paper === 'a5'
-    ? '@page{size:A5;margin:8mm}body{padding:0!important}.rc{font-size:14px}.rc-t th,.rc-t td,.rc-tot td{font-size:14px}.rc-qr svg{width:110px;height:110px}'
+    ? '@page{size:A5;margin:8mm}body{padding:0!important}.rc{font-size:14px}.rc-t th,.rc-t td,.rc-tot td{font-size:14px}.rc-qr svg{width:120px;height:120px}'
     : '@page{size:80mm auto;margin:3mm}body{padding:0!important}.rc{width:74mm}';
 }
 document.head.insertAdjacentHTML('beforeend', `<style>${RECEIPT_CSS}.modal .rc{max-width:390px;margin:0 auto;padding:6px}</style>`);
 function qrSvg(text) {
   try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch { return ''; }
 }
+const CART_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h3l2.6 12.4a2 2 0 002 1.6h8.2a2 2 0 002-1.5L21.5 7H6"/><circle cx="10" cy="20.5" r="1.4" fill="#000"/><circle cx="18" cy="20.5" r="1.4" fill="#000"/></svg>';
+function socialInfo(url) {
+  const u = String(url || '').trim(); if (!u) return null;
+  const n = u.toLowerCase();
+  const plat = /facebook|fb\.com|fb\.me/.test(n) ? 'Facebook' : /wa\.me|whatsapp/.test(n) ? 'WhatsApp' : /instagram/.test(n) ? 'Instagram' : /t\.me|telegram/.test(n) ? 'Telegram' : /tiktok/.test(n) ? 'TikTok' : '';
+  return { plat, shown: u.replace(/^https?:\/\/(www\.)?/i, '') };
+}
 function receiptHtml(s) {
   const [d, t = ''] = String(s.created_at || '').split(' ');
-  const date = d ? d.split('-').reverse().join('/') : '';
-  const debt = Math.round((s.total - s.paid) * 100) / 100;
+  const date = d ? d.replace(/-/g, '/') : '';
+  const tm = (() => { const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(t); if (!m) return t; const h = +m[1]; return `${String(h % 12 || 12).padStart(2, '0')}:${m[2]}:${m[3] || '00'} ${h >= 12 ? 'م' : 'ص'}`; })();
+  const f2 = v => (Number(v) || 0).toFixed(2), st = state.settings;
+  const total = Number(s.total) || 0, paid = Math.min(Number(s.paid) || 0, total), debt = Math.max(0, Math.round((total - (Number(s.paid) || 0)) * 100) / 100);
+  const cash = s.cash_paid != null ? Number(s.cash_paid) : (!s.pay_method || s.pay_method === 'cash' ? paid : 0), bank = Math.max(0, Math.round((paid - cash) * 100) / 100);
+  const sub = Number(s.subtotal) || 0, disc = Number(s.discount) || 0, pct = sub > 0 ? disc / sub * 100 : 0, afterDisc = sub - disc;
+  const hasCust = s.customer_debt != null, cur = hasCust ? Number(s.customer_debt) : 0, prev = Math.round((cur - debt) * 100) / 100;
   const rows = s.items.map((i, n) => `<tr><td>${n + 1}</td><td class="nm">${esc(i.name)}${i.unit && i.unit !== 'قطعة' ? ` <small>(${esc(i.unit)})</small>` : ''}${i.serials && i.serials.length ? `<small>${esc(i.serials.join('، '))}</small>` : ''}</td>
-    <td>${num(i.qty)}</td><td>${(Number(i.price) || 0).toFixed(2)}</td><td>${(i.price * i.qty).toFixed(2)}</td></tr>`).join('');
-  const st = state.settings;
-  const qr = s.id ? qrSvg(`INV:${s.id};TOTAL:${Number(s.total).toFixed(2)};DATE:${s.created_at}`) : '';
+    <td>${num(i.qty)}</td><td>${f2(i.price)}</td><td>${f2(i.price * i.qty)}</td></tr>`).join('');
+  const soc = socialInfo(st.social_url), qr = soc ? qrSvg(st.social_url) : '';
+  const line = (l, v, cls = '') => `<tr class="${cls}"><td>${l}</td><td>${v}</td></tr>`;
   return `<div class="rc">
     ${s.id ? '' : '<div class="rc-pend">بانتظار المزامنة مع الخادم</div>'}
-    <div class="rc-head"><img class="rc-logo" src="${location.origin}/icon.png" alt=""><div class="rc-store">${esc(st.store_name)}</div></div>
-    <div class="rc-info">
-      <div><span>التاريخ</span><b>${esc(date)}</b></div><div><span>الوقت</span><b>${esc(t)}</b></div>
-      <div><span>رقم</span><b>${s.id || '—'}</b></div><div><span>كاشير</span><b>${esc(s.cashier || '')}</b></div>
-      <div class="full"><span>الاسم</span><b>${esc(s.customer || 'زبون نقدي')}</b></div>
-    </div>
-    <table class="rc-t"><thead><tr><th style="width:9%">الرقم</th><th>اسم الصنف</th><th style="width:14%">كمية</th><th style="width:16%">سعر</th><th style="width:18%">الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
-    <table class="rc-tot">
-      <tr><td>الإجمالي</td><td>${Number(s.subtotal).toFixed(2)}</td></tr>
-      <tr><td>خصم</td><td>${Number(s.discount).toFixed(2)}</td></tr>
-      ${Number(s.tax) > 0 ? `<tr><td>ضريبة</td><td>${Number(s.tax).toFixed(2)}</td></tr>` : ''}
-      <tr class="grand"><td>صافي الفاتورة</td><td>${Number(s.total).toFixed(2)}</td></tr>
-      <tr><td>المبلغ المدفوع</td><td>${Number(s.paid).toFixed(2)}</td></tr>
-      ${s.pay_method && s.pay_method !== 'cash' ? `<tr><td>طريقة الدفع</td><td>${esc(PAY_METHODS[s.pay_method] || s.pay_method)}</td></tr>` : ''}
-      ${s.pay_ref ? `<tr><td>رقم العملية</td><td>${esc(s.pay_ref)}</td></tr>` : ''}
-      ${s.pay_currency ? `<tr><td>المقبوض بعملة ${esc(s.pay_currency)}</td><td>${num(s.pay_foreign)}</td></tr>` : ''}
-      <tr class="${debt > 0.001 ? 'debt' : ''}"><td>المبلغ المتبقي</td><td>${debt > 0.001 ? debt.toFixed(2) : '0.00'}</td></tr>
-    </table>
-    <div class="rc-foot">
-      ${st.store_address || st.store_phone ? `<div class="rc-addr">${esc(st.store_address || '')}${st.store_address && st.store_phone ? ' - ' : ''}${st.store_phone ? 'جوال: ' + esc(st.store_phone) : ''}</div>` : ''}
-      ${st.receipt_footer ? `<div class="rc-note">${esc(st.receipt_footer)}</div>` : ''}
-      ${qr ? `<div class="rc-qr">${qr}</div>` : ''}
-    </div></div>`;
+    <div class="rc-head"><div class="rc-brand">${CART_SVG}<div class="rc-store">${esc(st.store_name)}</div></div>
+      ${st.store_address || st.store_phone ? `<div class="rc-sub">${esc(st.store_address || '')}${st.store_address && st.store_phone ? ' - ' : ''}${st.store_phone ? 'جوال: ' + esc(st.store_phone) : ''}</div>` : ''}</div>
+    <div class="rc-meta"><div><small>الرقم</small><b>${s.id || '—'}</b></div><div class="mid"><small>الوقت</small><b>${esc(tm)}</b>${s.cashier ? `<small>كاشير: ${esc(s.cashier)}</small>` : ''}</div><div class="lft"><small>التاريخ</small><b>${esc(date)}</b></div></div>
+    <div class="rc-name">الاسم: ${esc(s.customer || 'زبون نقدي')}</div>
+    <table class="rc-t"><thead><tr><th style="width:8%">م</th><th>إسم الصنف</th><th style="width:13%">كمية</th><th style="width:15%">السعر</th><th style="width:18%">الاجمالي</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="rc-bot">
+      <div class="rc-follow">${soc ? `<h4>لمتابعتنا</h4><div class="rc-qr">${qr}</div>${soc.plat ? `<div class="plat">${soc.plat}</div>` : ''}<div class="lnk">${esc(soc.shown)}</div>` : ''}</div>
+      <table class="rc-tot">
+        ${line('المجموع', f2(sub))}${line('مبلغ الخصم', f2(disc))}${line('نسبة الخصم', pct.toFixed(2))}
+        ${Number(s.tax) > 0 ? line('ضريبة', f2(s.tax)) : ''}
+        ${line('المبلغ بعد الخصم', f2(afterDisc))}${line('مبلغ الفاتورة الإجمالي', f2(total), 'grand')}
+        ${line('نقداً', cash > 0 ? f2(cash) : '')}${line('نقداً مرجع', '')}${line('بنكي', bank > 0 ? f2(bank) : '')}${line('على الحساب', debt > 0 ? f2(debt) : '')}
+        ${hasCust ? line('الرصيد السابق', f2(prev)) + line('الرصيد الحالي', f2(cur)) : ''}
+      </table></div>
+    ${s.pay_ref ? `<div class="rc-note">رقم العملية: ${esc(s.pay_ref)}</div>` : ''}
+    <div class="rc-lic">${esc(st.receipt_footer || 'نسخة مرخصة لـ ' + st.store_name)}</div></div>`;
 }
 function receiptText(s) {
   const debt = Math.round((s.total - s.paid) * 100) / 100;

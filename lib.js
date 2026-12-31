@@ -176,7 +176,7 @@ if (!db.prepare('SELECT 1 FROM users LIMIT 1').get())
   const ins = db.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)');
   for (const [k, v] of Object.entries({
     store_name: 'حِسبة', currency: '₪', low_stock_default: '5', expiry_days: '30', receipt_footer: 'شكراً لزيارتكم',
-    store_address: '', store_phone: '', receipt_paper: '80', phone_country_code: '970', scale_prefix: '20', scale_mode: 'weight', barcode_seq: '0', allow_negative_stock: '0', tax_enabled: '0', tax_rate: '16', enforce_credit: '0',
+    store_address: '', store_phone: '', social_url: '', receipt_paper: '80', phone_country_code: '970', scale_prefix: '20', scale_mode: 'weight', barcode_seq: '0', allow_negative_stock: '0', tax_enabled: '0', tax_rate: '16', enforce_credit: '0',
   })) ins.run(k, v);
 }
 if (!db.prepare("SELECT 1 FROM settings WHERE key='stock_migrated'").get()) {

@@ -11,6 +11,7 @@ pages.settings = async function (el) {
     </div></div><div class="panel"><h3>${ICONS.receipt} فاتورة الكاشير</h3><div class="body">
     <div class="row"><div class="field"><label>عنوان المتجر (يظهر أسفل الفاتورة)</label><input name="store_address" value="${esc(s.store_address)}" placeholder="غزة - النصر - بجوار ..."></div>
     <div class="field"><label>رقم الجوال</label><input name="store_phone" value="${esc(s.store_phone)}"></div></div>
+    <div class="field"><label>رابط المتابعة / رمز QR في الفاتورة (فيسبوك، واتساب، إنستغرام)</label><input name="social_url" value="${esc(s.social_url || '')}" placeholder="https://facebook.com/... أو https://wa.me/970..." dir="ltr"></div>
     <div class="row"><div class="field"><label>نص أسفل الفاتورة</label><input name="receipt_footer" value="${esc(s.receipt_footer)}"></div>
     <div class="field"><label>حجم ورق الطباعة</label><select name="receipt_paper"><option value="80" ${s.receipt_paper !== 'a5' ? 'selected' : ''}>طابعة حرارية 80mm</option><option value="a5" ${s.receipt_paper === 'a5' ? 'selected' : ''}>ورق A5</option></select></div></div>
     </div></div><div class="panel"><h3>${ICONS.barcode} الميزان الإلكتروني</h3><div class="body">
