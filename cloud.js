@@ -6,20 +6,9 @@ const { createClient } = require('@supabase/supabase-js');
 const { db } = require('./lib');
 
 db.exec('CREATE TABLE IF NOT EXISTS sync_config(key TEXT PRIMARY KEY, value TEXT)');
-const getCfg = k => db.prepare('SELECT value FROM sync_config WHERE key=?').get(k)?.value || '';
-const setCfg = (k, v) => db.prepare('INSERT INTO sync_config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v ?? ''));
+const rawCfg = k => db.prepare('SELECT value FROM sync_config WHERE key=?').get(k)?.value || '';
 const getState = k => db.prepare('SELECT value FROM cloud_state WHERE key=?').get(k)?.value || null;
 const setState = (k, v) => db.prepare('INSERT INTO cloud_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
-
-// Built-in defaults (public project URL + publishable key; safe to ship) used when neither settings nor .env provide values
-const DEFAULTS = { url: 'https://qfplzujpskqudeqmoxth.supabase.co', key: 'sb_publishable_MPTCKMD-2o5mA8QjqTq7xQ_2C0t-jWP' };
-const conf = () => ({
-  url: (getCfg('url') || process.env.SUPABASE_URL || DEFAULTS.url).replace(/\/+$/, ''),
-  key: getCfg('key') || process.env.SUPABASE_ANON_KEY || DEFAULTS.key,
-  email: getCfg('email').trim(),
-  password: getCfg('password'),
-});
-const client = (c = conf()) => createClient(c.url, c.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 
 // ---- sealed cache: AES-256-GCM, key bound to this machine + a random per-database salt ----
 function sealKey() {
@@ -40,6 +29,33 @@ function open(s) {
     return JSON.parse(Buffer.concat([d.update(enc), d.final()]).toString('utf8'));
   } catch { return null; }
 }
+
+// Encrypt password at rest inside sync_config while staying backward-compatible with plaintext values
+const getCfg = k => {
+  const v = rawCfg(k);
+  if (k === 'password' && v.startsWith('enc:')) {
+    const dec = open(v.slice(4));
+    return dec && typeof dec.pw === 'string' ? dec.pw : '';
+  }
+  return v;
+};
+const setCfg = (k, v) => {
+  let val = String(v ?? '');
+  if (k === 'password' && val && !val.startsWith('enc:')) {
+    val = 'enc:' + seal({ pw: val });
+  }
+  db.prepare('INSERT INTO sync_config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, val);
+};
+
+// Built-in defaults (public project URL + publishable key; safe to ship) used when neither settings nor .env provide values
+const DEFAULTS = { url: 'https://qfplzujpskqudeqmoxth.supabase.co', key: 'sb_publishable_MPTCKMD-2o5mA8QjqTq7xQ_2C0t-jWP' };
+const conf = () => ({
+  url: (getCfg('url') || process.env.SUPABASE_URL || DEFAULTS.url).replace(/\/+$/, ''),
+  key: getCfg('key') || process.env.SUPABASE_ANON_KEY || DEFAULTS.key,
+  email: getCfg('email').trim(),
+  password: getCfg('password'),
+});
+const client = (c = conf()) => createClient(c.url, c.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 
 const parseTs = s => { s = String(s); return new Date(/(Z|[+-]\d\d(:?\d\d)?)$/.test(s) ? s : s + 'Z'); };
 const DAY = 86400000;
@@ -181,10 +197,9 @@ async function updateSub(uid, p) {
     const d = new Date(p.end);
     if (isNaN(d)) throw new Error('تاريخ غير صالح');
     patch.subscription_end = d.toISOString();
-    // Note: expires_at is generated automatically in DB from subscription_end
   }
   if (typeof p.is_active === 'boolean') patch.is_active = p.is_active;
-  if (p.plan_type) patch.plan_type = String(p.plan_type);
+    if (p.plan_type) patch.plan_type = String(p.plan_type);
   if (!Object.keys(patch).length) throw new Error('لا يوجد تعديل');
   const { data, error: ue } = await sb.from('app_subscriptions').update(patch).eq('user_id', uid).select();
   if (ue) throw new Error(ue.message);
