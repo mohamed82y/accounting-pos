@@ -8,12 +8,9 @@ const sendDash = (req, res, d) => {
   if (!can(req.user, 'see_cost')) delete d.stock_value;
   res.json(d);
 };
-
 const isDate = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) && !isNaN(Date.parse(s));
-
 module.exports = (app, auth) => {
   const adminOnly = need('*');
-
   // ---------- dashboard ----------
   app.get('/api/dashboard', auth, need('dashboard'), wrap((req, res) => {
     const b = req.branchId, s = getSettings();
@@ -55,7 +52,6 @@ module.exports = (app, auth) => {
          WHERE s.branch_id=? ORDER BY s.id DESC LIMIT 8`).all(b),
     });
   }));
-
   // ---------- debts ----------
   app.get('/api/debts', auth, need('debts'), wrap((req, res) => {
     res.json(customerDebts().filter(c => c.debt > 0.001).sort((a, b) => b.debt - a.debt));
@@ -83,7 +79,6 @@ module.exports = (app, auth) => {
       .run(req.params.id, base, String(req.body.note || ''), cur, rate, cur ? raw : 0, req.branchId);
     res.json({ ok: true, paid: base, remaining: round2(c.debt - base) });
   }));
-
   // ---------- currencies ----------
   app.get('/api/currencies', auth, wrap((req, res) => res.json(db.prepare('SELECT * FROM currencies ORDER BY code').all())));
   app.post('/api/currencies', auth, adminOnly, wrap((req, res) => {
@@ -100,7 +95,6 @@ module.exports = (app, auth) => {
     db.prepare('DELETE FROM currencies WHERE code=?').run(req.params.code);
     res.json({ ok: true });
   }));
-
   // ---------- expenses ----------
   app.get('/api/expenses', auth, need('expenses'), wrap((req, res) => {
     const { from, to } = req.query, br = branchScope(req);
@@ -122,7 +116,6 @@ module.exports = (app, auth) => {
     db.prepare('DELETE FROM expenses WHERE id=?').run(req.params.id);
     res.json({ ok: true });
   }));
-
   // ---------- reports ----------
   app.get('/api/reports', auth, need('reports'), wrap((req, res) => {
     const today = todayStr();
@@ -130,29 +123,40 @@ module.exports = (app, auth) => {
     const to = isDate(req.query.to) ? req.query.to : today;
     const br = branchScope(req);
     const A = [from, to, br, br];
-    const rng = a => `date(${a}.created_at)>=date(?) AND date(${a}.created_at)<=date(?) AND (?=0 OR ${a}.branch_id=?)`;
+    const rng = a => `${a}.created_at >= ? AND ${a}.created_at < date(?, '+1 day') AND (?=0 OR ${a}.branch_id=?)`;
+
     const summary = db.prepare(`SELECT COUNT(*) invoices,COALESCE(SUM(total),0) revenue,COALESCE(SUM(discount),0) discounts,COALESCE(SUM(total-paid),0) credit FROM sales s WHERE ${rng('s')}`).get(...A);
-    const profit = db.prepare(`SELECT COALESCE(SUM((i.price-i.cost)*i.qty),0) v FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE ${rng('s')}`).get(...A).v;
+    const itemsAgg = db.prepare(`SELECT COALESCE(SUM(i.cost*i.qty),0) cogs, COALESCE(SUM((i.price-i.cost)*i.qty),0) profit FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE ${rng('s')}`).get(...A);
     const daily = db.prepare(`SELECT date(created_at) day,COUNT(*) invoices,SUM(total) total FROM sales s WHERE ${rng('s')} GROUP BY day ORDER BY day`).all(...A);
-    const top = db.prepare(`SELECT i.name,SUM(i.qty*i.factor) qty,SUM(i.qty*i.price) total FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE ${rng('s')} GROUP BY i.name ORDER BY total DESC LIMIT 10`).all(...A);
-    const collected = db.prepare('SELECT COALESCE(SUM(amount),0) v FROM debt_payments WHERE date(created_at)>=date(?) AND date(created_at)<=date(?)').get(from, to).v;
+    const top = db.prepare(`SELECT i.name,SUM(i.qty*i.factor) qty,SUM(i.qty*i.price) total,SUM(i.qty*i.cost) cost,SUM((i.price-i.cost)*i.qty) profit FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE ${rng('s')} GROUP BY i.name ORDER BY profit DESC LIMIT 50`).all(...A);
+    const collected = db.prepare(`SELECT COALESCE(SUM(amount),0) v FROM debt_payments dp WHERE ${rng('dp')}`).get(...A).v;
     const stock = db.prepare('SELECT COALESCE(SUM(MAX(st.qty,0)*p.cost),0) cost_value,COALESCE(SUM(MAX(st.qty,0)*p.price),0) sale_value FROM stock st JOIN products p ON p.id=st.product_id WHERE p.active=1 AND (?=0 OR st.branch_id=?)').get(br, br);
-    const rr = db.prepare(
-      `SELECT COALESCE(SUM(r.total),0) total FROM returns r WHERE ${rng('r')}`).get(...A);
-    const lost = db.prepare(
-      `SELECT COALESCE(SUM(ri.refund-ri.cost*ri.qty),0) v FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ${rng('r')}`).get(...A).v;
+    const rr = db.prepare(`SELECT COALESCE(SUM(r.total),0) total FROM returns r WHERE ${rng('r')}`).get(...A);
+    const lost = db.prepare(`SELECT COALESCE(SUM(ri.refund-ri.cost*ri.qty),0) v FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ${rng('r')}`).get(...A).v;
     const exp = db.prepare(`SELECT COALESCE(SUM(amount),0) v FROM expenses e WHERE ${rng('e')}`).get(...A).v;
-    const gross = round2(profit - summary.discounts - lost);
+    const expenses_by_cat = db.prepare(`SELECT COALESCE(NULLIF(trim(category),''),'بدون تصنيف') category, COUNT(*) count, COALESCE(SUM(amount),0) total FROM expenses e WHERE ${rng('e')} GROUP BY category ORDER BY total DESC`).all(...A);
+
+    const gross = round2(itemsAgg.profit - summary.discounts - lost);
     const payables = round2(supplierBalances().reduce((a, x) => a + x.balance, 0));
     const cur = new Map();
     const bump = (code, f, b) => { const c = cur.get(code) || { code, foreign: 0, base: 0 }; c.foreign = round2(c.foreign + f); c.base = round2(c.base + b); cur.set(code, c); };
     for (const r of db.prepare(`SELECT pay_currency code,SUM(pay_foreign) f,SUM(paid) b FROM sales s WHERE pay_currency<>'' AND ${rng('s')} GROUP BY pay_currency`).all(...A)) bump(r.code, r.f, r.b);
-    for (const r of db.prepare("SELECT currency code,SUM(foreign_amount) f,SUM(amount) b FROM debt_payments WHERE currency<>'' AND date(created_at)>=date(?) AND date(created_at)<=date(?) GROUP BY currency").all(from, to)) bump(r.code, r.f, r.b);
+    for (const r of db.prepare(`SELECT currency code,SUM(foreign_amount) f,SUM(amount) b FROM debt_payments dp WHERE currency<>'' AND ${rng('dp')} GROUP BY currency`).all(...A)) bump(r.code, r.f, r.b);
+
     res.json({
       from, to, branch: br,
-      summary: { ...summary, returns: round2(rr.total), net_sales: round2(summary.revenue - rr.total), gross_profit: gross, expenses: round2(exp), profit: round2(gross - exp), debt_collected: collected, payables },
-      daily, top, stock, by_currency: [...cur.values()],
+      summary: {
+        ...summary,
+        cogs: round2(itemsAgg.cogs),
+        returns: round2(rr.total),
+        net_sales: round2(summary.revenue - rr.total),
+        gross_profit: gross,
+        expenses: round2(exp),
+        profit: round2(gross - exp),
+        debt_collected: collected,
+        payables,
+      },
+      daily, top, expenses_by_cat, stock, by_currency: [...cur.values()],
       by_method: db.prepare(`SELECT pay_method method,COUNT(*) n,COALESCE(SUM(paid),0) paid FROM sales s WHERE ${rng('s')} GROUP BY pay_method ORDER BY paid DESC`).all(...A),
     });
   }));
-};
