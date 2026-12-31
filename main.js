@@ -47,8 +47,11 @@ async function boot() {
     if (u.startsWith(url) || u === 'about:blank') return { action: 'allow' }; // receipt print window
     shell.openExternal(u); return { action: 'deny' };
   });
-  win.on('closed', () => { http.close(); app.quit(); });
+win.on('closed', () => { http.close(); win = null; });
 }
 app.whenReady().then(boot);
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => {
+  try { require('./lib').closeDb?.(); } catch {}
+});
