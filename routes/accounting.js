@@ -128,7 +128,9 @@ module.exports = (app, auth) => {
     const cats = [...new Set(rows.map(r => r.category).filter(Boolean))].sort();
     if (cat) rows = rows.filter(r => r.category === cat);
     if (st) rows = rows.filter(r => r.status === st);
-    res.json({ rows, cats, items: rows.length, qty: round2(rows.reduce((a, r) => a + Math.max(r.qty, 0), 0)), value: round2(rows.reduce((a, r) => a + r.value, 0)), low: rows.filter(r => r.status === 'low').length, out: rows.filter(r => r.status === 'out').length });
+    const seeCost = can(req.user, 'see_cost');
+    if (!seeCost) rows = rows.map(r => ({ ...r, cost: null, value: null }));
+    res.json({ see_cost: seeCost, rows, cats, items: rows.length, qty: round2(rows.reduce((a, r) => a + Math.max(r.qty, 0), 0)), value: seeCost ? round2(rows.reduce((a, r) => a + r.value, 0)) : null, low: rows.filter(r => r.status === 'low').length, out: rows.filter(r => r.status === 'out').length });
   }));
 
   // storekeeper report: purchases received, stock vouchers/adjustments and stock balance at cost (needs "see costs")

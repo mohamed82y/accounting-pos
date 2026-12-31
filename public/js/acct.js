@@ -121,15 +121,27 @@ pages.rdues = async function (el) {
 };
 
 pages.rinv = async function (el) {
+  const st = { ok: ['متوفر', 'green'], low: ['منخفض', 'amber'], out: ['نافد', 'red'] };
+  el.innerHTML = `<div class="pr-title"><h2>${ICONS.box} تقرير المخزون</h2></div>
+    <div class="panel pr-filter no-print"><div class="pr-row"><div class="field"><label>الفئة</label><select id="cat"><option value="">كل الفئات</option></select></div>
+    <div class="field"><label>حالة المخزون</label><select id="stt"><option value="">الكل</option><option value="ok">متوفر</option><option value="low">تحت الحد الأدنى</option><option value="out">نافد</option></select></div>
+    <button class="btn sm" id="go">${ICONS.search || ''} عرض</button><button class="btn sm sec" id="clr" style="background:none">× مسح</button><span style="flex:1"></span>
+    <button class="btn sm sec" id="xl">Excel</button><button class="btn sm sec" id="prt">${ICONS.print || ''} طباعة</button></div></div><div id="rep"></div>`;
   let first = true;
-  await repShell(el, 'تقرير المخزون', '<div><label>الفئة</label><select id="cat"><option value="">كل الفئات</option></select></div><div><label>الحالة</label><select id="stt"><option value="">الكل</option><option value="ok">متوفر</option><option value="low">تحت الحد الأدنى</option><option value="out">نافد</option></select></div>', async out => {
-    const d = await api(`/rep/inventory?cat=${encodeURIComponent($('#cat').value)}&status=${$('#stt').value}`);
+  const run = guard(async () => {
+    const d = await api(`/rep/inventory?cat=${encodeURIComponent($('#cat').value)}&status=${$('#stt').value}`), sc = d.see_cost !== false;
     if (first) { $('#cat').insertAdjacentHTML('beforeend', d.cats.map(c => `<option>${esc(c)}</option>`).join('')); first = false; }
-    const st = { ok: ['متوفر', 'green'], low: ['منخفض', 'orange'], out: ['نافد', 'red'] };
-    out.innerHTML = `<div class="stats">${bigCard('g-blue', num(d.items), 'عدد الأصناف', 'box')}${bigCard('g-green', num(d.qty), 'إجمالي الكميات', 'box')}${bigCard('g-orange', num(d.low), 'تحت الحد الأدنى', 'tag')}${bigCard('g-rose', num(d.out), 'أصناف نافدة', 'tag')}${bigCard('g-navy', money(d.value), 'قيمة المخزون (تكلفة)', 'coin')}</div>`
-      + tbl(['#', 'الصنف', 'الباركود', 'الفئة', 'الوحدة', 'الكمية', 'الحد الأدنى', 'التكلفة', 'القيمة', 'الحالة'], d.rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.barcode || '')}</td><td>${esc(r.category || '—')}</td><td>${esc(r.unit)}</td><td><b>${num(r.qty)}</b></td><td>${num(r.min_qty)}</td><td>${money(r.cost)}</td><td>${money(r.value)}</td><td><span class="badge ${st[r.status][1]}">${st[r.status][0]}</span></td></tr>`).join(''),
-        `<tr><th colspan="5">الإجمالي</th><th>${num(d.qty)}</th><th></th><th></th><th>${money(d.value)}</th><th></th></tr>`);
+    const card = (c, ic, v, l) => `<div class="dcard ${c}"><span class="dic">${ic}</span><div><b>${v}</b><small>${l}</small></div></div>`;
+    $('#rep').innerHTML = `<div class="dgrid4">${card('b', ICONS.box, num(d.items), 'إجمالي الأصناف')}${card('g', ICONS.box, d.qty.toFixed(2), 'إجمالي الكميات')}${card('o', ICONS.tag, num(d.low), 'تحت الحد الأدنى')}${card('w', ICONS.tag, num(d.out), 'أصناف نافدة')}</div>
+      <div class="panel"><div class="tablewrap"><table id="it" class="softhead"><thead><tr><th>#</th><th>الصنف</th><th>الباركود</th><th>الفئة</th><th>الوحدة</th><th>الكمية الحالية</th><th>الحد الأدنى</th>${sc ? '<th>تكلفة المخزون</th>' : ''}<th>الحالة</th></tr></thead>
+      <tbody>${d.rows.map((r, i) => `<tr><td>${i + 1}</td><td><b>${esc(r.name)}</b></td><td>${esc(r.barcode || '—')}</td><td>${esc(r.category || '—')}</td><td>${esc(r.unit)}</td><td><b>${r.qty.toFixed(3)}</b></td><td>${r.min_qty > 0 ? num(r.min_qty) : '—'}</td>${sc ? `<td>${money(r.value)}</td>` : ''}<td><span class="badge ${st[r.status][1]}">${st[r.status][0]}</span></td></tr>`).join('') || `<tr><td class="empty" colspan="${sc ? 9 : 8}">لا توجد بيانات</td></tr>`}</tbody>
+      <tfoot><tr><th colspan="5">الإجمالي</th><th>${d.qty.toFixed(3)}</th><th></th>${sc ? `<th>${money(d.value)}</th>` : ''}<th></th></tr></tfoot></table></div></div>`;
   });
+  $('#go').onclick = run; $('#cat').onchange = run; $('#stt').onchange = run;
+  $('#clr').onclick = () => { $('#cat').value = ''; $('#stt').value = ''; run(); };
+  $('#prt').onclick = () => printHtml('<h2>تقرير المخزون</h2>' + $('#it').outerHTML, 'تقرير المخزون', 'table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:4px}');
+  $('#xl').onclick = () => csvOf($('#it'), 'تقرير المخزون');
+  await run();
 };
 
 pages.rstore = async function (el) {
