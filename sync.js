@@ -47,7 +47,8 @@ function buildSnapshot() {
     - one('SELECT COALESCE(SUM(cash_refund),0) v FROM returns')
     - one('SELECT COALESCE(SUM(cash_paid),0) v FROM purchases')
     - one("SELECT COALESCE(SUM(amount),0) v FROM supplier_payments WHERE method='cash'")
-    - one('SELECT COALESCE(SUM(amount),0) v FROM expenses'));
+    - one("SELECT COALESCE(SUM(amount),0) v FROM expenses WHERE kind<>'income'")
+    + one("SELECT COALESCE(SUM(amount),0) v FROM expenses WHERE kind='income'"));
   const accounts = [{ code: '1101', name: 'الصندوق', balance: cash }];
   for (const c of customerDebts()) accounts.push({ code: 'C' + c.id, name: c.name, phone: c.phone || '', party: 'customer', balance: c.debt });
   for (const s of supplierBalances()) accounts.push({ code: 'S' + s.id, name: s.name, phone: s.phone || '', party: 'supplier', balance: s.balance });

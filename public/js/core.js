@@ -171,7 +171,7 @@ const ROUTES = [
   ['dcust', 'خصم عميل', 'tag', 'cash'],
   ['dsupp', 'خصم مورد', 'tag', 'cash'],
   ['cashops', 'العمليات المالية', 'swap', 'cash'],
-  ['expenses', 'المصاريف', 'money', 'expenses'],
+  ['expenses', 'المصروفات والإيرادات الأخرى', 'money', 'expenses'],
   ['reports', 'ملخص التقارير', 'chart', 'reports'],
   ['rprofit', 'تقرير الأرباح', 'trend', 'reports'],
   ['rcashier', 'تقرير الكاشير', 'cart', 'reports'],

@@ -3,7 +3,7 @@
 const { db, wrap, need, round2, customerDebts, supplierBalances, can, bad } = require('../lib');
 const isDate = s => /^\d{4}-\d\d-\d\d$/.test(String(s || '')) && !isNaN(Date.parse(s));
 const A = { cash: 'الصندوق', bank: 'البنك / المحفظة', ar: 'العملاء (ذمم مدينة)', ap: 'الموردون (ذمم دائنة)', inv: 'المخزون', sales: 'المبيعات', cogs: 'تكلفة البضاعة المباعة',
-  exp: 'المصروفات', disc_all: 'خصم مسموح به', disc_earn: 'خصم مكتسب', sret: 'مردودات المبيعات', tax: 'ضريبة مبيعات مستحقة', adj: 'تسويات المخزون', cap: 'رأس المال / إيداعات', draw: 'مسحوبات' };
+  exp: 'المصروفات', other_inc: 'إيرادات أخرى', disc_all: 'خصم مسموح به', disc_earn: 'خصم مكتسب', sret: 'مردودات المبيعات', tax: 'ضريبة مبيعات مستحقة', adj: 'تسويات المخزون', cap: 'رأس المال / إيداعات', draw: 'مسحوبات' };
 
 function journal(branch) {
   const E = [];
@@ -34,7 +34,7 @@ function journal(branch) {
     if (d.method === 'discount') add(d.created_at, 'خصم مورد', '#' + d.id, d.party, [['ap', d.amount, 0], ['disc_earn', 0, d.amount]]);
     else add(d.created_at, 'سند صرف', '#' + d.id, d.party, [['ap', d.amount, 0], [d.method === 'bank' ? 'bank' : 'cash', 0, d.amount]]);
   }
-  for (const e of db.prepare('SELECT * FROM expenses WHERE branch_id=?').all(branch)) add(e.created_at, 'مصروف', '#' + e.id, e.title + (e.category ? ' - ' + e.category : ''), [['exp', e.amount, 0], ['cash', 0, e.amount]]);
+  for (const e of db.prepare('SELECT * FROM expenses WHERE branch_id=?').all(branch)) add(e.created_at, e.kind === 'income' ? 'إيراد آخر' : 'مصروف', '#' + e.id, e.title + (e.category ? ' - ' + e.category : ''), e.kind === 'income' ? [['cash', e.amount, 0], ['other_inc', 0, e.amount]] : [['exp', e.amount, 0], ['cash', 0, e.amount]]);
   for (const o of db.prepare('SELECT * FROM cash_ops WHERE branch_id=?').all(branch)) {
     const k = { deposit: 'إيداع', withdraw: 'سحب', transfer: 'تحويل' }[o.kind];
     const pairs = o.kind === 'deposit' ? [[o.to_acct, o.amount, 0], ['cap', 0, o.amount]] : o.kind === 'withdraw' ? [['draw', o.amount, 0], [o.from_acct, 0, o.amount]] : [[o.to_acct, o.amount, 0], [o.from_acct, 0, o.amount]];
@@ -86,11 +86,13 @@ module.exports = (app, auth) => {
     const disc = db.prepare('SELECT COALESCE(SUM(discount),0) v FROM sales WHERE branch_id=? AND date(created_at)>=? AND date(created_at)<=?').get(b, from, to).v;
     const ret = db.prepare('SELECT COALESCE(SUM(total),0) v FROM returns WHERE branch_id=? AND date(created_at)>=? AND date(created_at)<=?').get(b, from, to).v;
     const retcost = db.prepare(`SELECT COALESCE(SUM(ri.cost*ri.qty),0) v FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE r.branch_id=? AND date(r.created_at)>=? AND date(r.created_at)<=?`).get(b, from, to).v;
-    const exp = db.prepare("SELECT COALESCE(NULLIF(category,''),'غير مصنف') cat,SUM(amount) total FROM expenses WHERE branch_id=? AND date(created_at)>=? AND date(created_at)<=? GROUP BY cat ORDER BY total DESC").all(b, from, to);
+    const exp = db.prepare("SELECT COALESCE(NULLIF(category,''),'غير مصنف') cat,SUM(amount) total FROM expenses WHERE kind='expense' AND branch_id=? AND date(created_at)>=? AND date(created_at)<=? GROUP BY cat ORDER BY total DESC").all(b, from, to);
     const revenue = round2(r.reduce((a, x) => a + x.revenue, 0)), cost = round2(r.reduce((a, x) => a + x.cost, 0)), expenses = round2(exp.reduce((a, x) => a + x.total, 0));
     const gross = round2(revenue - disc - ret - (cost - retcost));
+    const oi = round2(db.prepare("SELECT COALESCE(SUM(amount),0) v FROM expenses WHERE kind='income' AND branch_id=? AND date(created_at)>=? AND date(created_at)<=?").get(b, from, to).v);
+    const oiCats = db.prepare("SELECT COALESCE(NULLIF(category,''),'غير مصنف') cat,SUM(amount) total FROM expenses WHERE kind='income' AND branch_id=? AND date(created_at)>=? AND date(created_at)<=? GROUP BY cat ORDER BY total DESC").all(b, from, to);
     const invoices = db.prepare('SELECT COUNT(*) n FROM sales WHERE branch_id=? AND date(created_at)>=? AND date(created_at)<=?').get(b, from, to).n;
-    res.json({ invoices, other_income: 0, revenue, discounts: round2(disc), returns: round2(ret), cost: round2(cost - retcost), gross, expenses, net: round2(gross - expenses),
+    res.json({ invoices, other_income: oi, other_income_by_cat: oiCats, revenue, discounts: round2(disc), returns: round2(ret), cost: round2(cost - retcost), gross, expenses, net: round2(gross + oi - expenses),
       products: r.map(x => ({ ...x, revenue: round2(x.revenue), cost: round2(x.cost), profit: round2(x.revenue - x.cost) })), expenses_by_cat: exp });
   }));
 

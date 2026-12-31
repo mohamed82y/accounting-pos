@@ -84,6 +84,7 @@ addColumn('sales', 'tax', 'REAL NOT NULL DEFAULT 0');
 addColumn('customers', 'credit_limit', 'REAL NOT NULL DEFAULT 0');
 for (const c of ['price_wholesale', 'price_a', 'price_b']) addColumn('products', c, 'REAL NOT NULL DEFAULT 0');
 for (const t of ['sales', 'purchases', 'expenses', 'returns']) addColumn(t, 'branch_id', 'INTEGER NOT NULL DEFAULT 1');
+addColumn('expenses', 'kind', "TEXT NOT NULL DEFAULT 'expense'");
 addColumn('sales', 'client_uid', 'TEXT');
 addColumn('sales', 'pay_currency', "TEXT DEFAULT ''");
 addColumn('sales', 'pay_rate', 'REAL DEFAULT 1');
@@ -196,7 +197,7 @@ const PERM_CATALOG = [
   { group: 'الأقسام الرئيسية', items: [['dashboard', 'لوحة التحكم'], ['pos', 'شاشة الكاشير (POS)'], ['invoices', 'فواتير البيع'], ['purchases', 'فواتير الشراء'], ['quotes', 'عروض الأسعار'],
     ['returns', 'مرتجعات البيع'], ['preturns', 'مرتجعات الشراء'], ['customers', 'العملاء'], ['debts', 'ديون العملاء'], ['suppliers', 'الموردون']] },
   { group: 'الأصناف والمخزون', items: [['products.view', 'عرض الأصناف والمخزون'], ['products.edit', 'تعديل الأصناف والمخزون والفئات'], ['serials', 'السيريال'], ['transfers', 'تحويل المخزون بين الفروع'], ['labels', 'طباعة ملصقات الباركود']] },
-  { group: 'المال والتقارير', items: [['cash', 'الصندوق والعمليات المالية'], ['expenses', 'المصروفات'], ['reports', 'التقارير'], ['accounting', 'المحاسبة (القيود وميزان المراجعة)']] },
+  { group: 'المال والتقارير', items: [['cash', 'الصندوق والعمليات المالية'], ['expenses', 'المصروفات والإيرادات الأخرى'], ['reports', 'التقارير'], ['accounting', 'المحاسبة (القيود وميزان المراجعة)']] },
   { group: 'الإدارة', items: [['settings', 'الإعدادات'], ['users', 'إدارة المستخدمين والصلاحيات']] },
   { group: 'صلاحيات حساسة', items: [['delete', 'صلاحية الحذف'], ['discount', 'إضافة خصومات'], ['see_price', 'رؤية أسعار البيع'], ['see_cost', 'رؤية التكاليف وسعر الشراء والأرباح']] },
 ];

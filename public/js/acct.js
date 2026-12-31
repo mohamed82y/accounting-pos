@@ -54,7 +54,7 @@ pages.rprofit = async function (el) {
   const card = (c, label, val, sub) => `<div class="pcard ${c}"><small>${label}</small><b>${val}</b><em>${sub}</em></div>`;
   const run = guard(async () => {
     const d = await api(`/rep/profit?${rQs()}`), pct = v => (d.revenue ? (v / d.revenue * 100) : 0).toFixed(1);
-    const other = d.other_income || 0, net = d.net + other;
+    const other = d.other_income || 0, net = d.net;
     $('#rep').innerHTML = `<div class="pgrid">${card('b-blue', 'إجمالي المبيعات', money(d.revenue), num(d.invoices) + ' فاتورة')}${card('b-amber', 'تكلفة البضاعة (COGS)', money(d.cost), 'سعر الشراء للمبيع')}${card('b-green', 'الربح الإجمالي', money(d.gross), 'هامش ' + pct(d.gross) + '%')}
       ${card('b-red', 'المصروفات التشغيلية', '- ' + money(d.expenses), num(d.expenses_by_cat.length) + ' تصنيف')}${card('b-lime', 'الإيرادات الأخرى', '+ ' + money(other), '')}</div>
       <div class="pnet"><small>صافي الربح</small><b>${money(net)}</b><em>هامش ${pct(net)}%</em></div>

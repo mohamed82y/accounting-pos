@@ -97,19 +97,21 @@ module.exports = (app, auth) => {
   }));
   // ---------- expenses ----------
   app.get('/api/expenses', auth, need('expenses'), wrap((req, res) => {
-    const { from, to } = req.query, br = branchScope(req);
+    const { from, to } = req.query, br = branchScope(req), kind = ['expense', 'income'].includes(req.query.kind) ? req.query.kind : '';
     const rows = db.prepare(
       `SELECT e.*,b.name branch FROM expenses e LEFT JOIN branches b ON b.id=e.branch_id
-       WHERE (?=0 OR e.branch_id=?) AND (? IS NULL OR date(e.created_at)>=date(?)) AND (? IS NULL OR date(e.created_at)<=date(?))
-       ORDER BY e.id DESC LIMIT 500`).all(br, br, from || null, from || null, to || null, to || null);
-    res.json({ rows, total: round2(rows.reduce((a, r) => a + r.amount, 0)) });
+       WHERE (?=0 OR e.branch_id=?) AND (? IS NULL OR date(e.created_at)>=date(?)) AND (? IS NULL OR date(e.created_at)<=date(?)) AND (?='' OR e.kind=?)
+       ORDER BY e.id DESC LIMIT 500`).all(br, br, from || null, from || null, to || null, to || null, kind, kind);
+    const sum = k => round2(rows.filter(r => r.kind === k).reduce((a, r) => a + r.amount, 0));
+    res.json({ rows, total: round2(rows.reduce((a, r) => a + r.amount, 0)), total_expenses: sum('expense'), total_income: sum('income') });
   }));
   app.post('/api/expenses', auth, need('expenses'), wrap((req, res) => {
     const title = String(req.body.title || '').trim();
     const amount = round2(req.body.amount);
     if (!title) throw bad('البيان مطلوب');
     if (!(amount > 0)) throw bad('المبلغ غير صحيح');
-    const r = db.prepare('INSERT INTO expenses(title,category,amount,branch_id) VALUES(?,?,?,?)').run(title, String(req.body.category || ''), amount, req.branchId);
+    const kind = req.body.kind === 'income' ? 'income' : 'expense';
+    const r = db.prepare('INSERT INTO expenses(title,category,amount,branch_id,kind) VALUES(?,?,?,?,?)').run(title, String(req.body.category || ''), amount, req.branchId, kind);
     res.json({ id: Number(r.lastInsertRowid) });
   }));
   app.delete('/api/expenses/:id', auth, need('delete'), wrap((req, res) => {
@@ -132,8 +134,9 @@ module.exports = (app, auth) => {
     const stock = db.prepare('SELECT COALESCE(SUM(MAX(st.qty,0)*p.cost),0) cost_value,COALESCE(SUM(MAX(st.qty,0)*p.price),0) sale_value FROM stock st JOIN products p ON p.id=st.product_id WHERE p.active=1 AND (?=0 OR st.branch_id=?)').get(br, br);
     const rr = db.prepare(`SELECT COALESCE(SUM(r.total),0) total FROM returns r WHERE ${rng('r')}`).get(...A);
     const lost = db.prepare(`SELECT COALESCE(SUM(ri.refund-ri.cost*ri.qty),0) v FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ${rng('r')}`).get(...A).v;
-    const exp = db.prepare(`SELECT COALESCE(SUM(amount),0) v FROM expenses e WHERE ${rng('e')}`).get(...A).v;
-    const expenses_by_cat = db.prepare(`SELECT COALESCE(NULLIF(trim(category),''),'بدون تصنيف') category, COUNT(*) count, COALESCE(SUM(amount),0) total FROM expenses e WHERE ${rng('e')} GROUP BY category ORDER BY total DESC`).all(...A);
+    const exp = db.prepare(`SELECT COALESCE(SUM(amount),0) v FROM expenses e WHERE e.kind='expense' AND ${rng('e')}`).get(...A).v;
+    const otherInc = db.prepare(`SELECT COALESCE(SUM(amount),0) v FROM expenses e WHERE e.kind='income' AND ${rng('e')}`).get(...A).v;
+    const expenses_by_cat = db.prepare(`SELECT COALESCE(NULLIF(trim(category),''),'بدون تصنيف') category, COUNT(*) count, COALESCE(SUM(amount),0) total FROM expenses e WHERE e.kind='expense' AND ${rng('e')} GROUP BY category ORDER BY total DESC`).all(...A);
     const gross = round2(itemsAgg.profit - summary.discounts - lost);
     const payables = round2(supplierBalances().reduce((a, x) => a + x.balance, 0));
     const cur = new Map();
@@ -154,7 +157,8 @@ module.exports = (app, auth) => {
         net_sales: round2(summary.revenue - rr.total),
         gross_profit: gross,
         expenses: round2(exp),
-        profit: round2(gross - exp),
+        other_income: round2(otherInc),
+        profit: round2(gross + otherInc - exp),
         debt_collected: collected,
         payables,
       },

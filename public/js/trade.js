@@ -160,23 +160,26 @@ pages.debts = async function (el) {
 
 // ---------- expenses ----------
 pages.expenses = async function (el) {
+  const CATS = { expense: ['إيجار', 'كهرباء', 'ماء', 'رواتب', 'نقل', 'صيانة', 'اتصالات', 'أخرى'], income: ['عمولات', 'إيجار مستلم', 'خدمات', 'بيع خردة', 'مكافآت موردين', 'أخرى'] };
   el.innerHTML = `<div class="toolbar"><div><label>من</label><input type="date" id="from" value="${monthStart()}"></div>
-    <div><label>إلى</label><input type="date" id="to" value="${today()}"></div>${branchSel()}<button class="btn" id="go" style="align-self:end">عرض</button>
-    <span style="flex:1"></span><button class="btn" id="add" style="align-self:end">+ مصروف جديد</button></div>
-    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>الفرع</th><th>البيان</th><th>التصنيف</th><th>التاريخ</th><th>المبلغ</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+    <div><label>إلى</label><input type="date" id="to" value="${today()}"></div><div><label>النوع</label><select id="kind"><option value="">الكل</option><option value="expense">مصروفات</option><option value="income">إيرادات أخرى</option></select></div>${branchSel()}<button class="btn" id="go" style="align-self:end">عرض</button>
+    <span style="flex:1"></span><button class="btn danger" id="addx" style="align-self:end">+ مصروف جديد</button><button class="btn" id="addi" style="align-self:end;background:#15803d">+ إيراد آخر</button></div>
+    <div class="mstats" id="cards" style="grid-template-columns:repeat(3,1fr)"></div>
+    <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>النوع</th><th>الفرع</th><th>البيان</th><th>التصنيف</th><th>التاريخ</th><th>المبلغ</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
   const load = guard(async () => {
-    const d = await api(`/expenses?from=${$('#from').value}&to=${$('#to').value}&${brParam()}`);
-    $('#tb').innerHTML = d.rows.length ? d.rows.map(r => `<tr><td>${r.id}</td><td>${esc(r.branch || '')}</td><td>${esc(r.title)}</td><td>${esc(r.category)}</td><td>${esc(r.created_at)}</td><td>${money(r.amount)}</td>
+    const d = await api(`/expenses?from=${$('#from').value}&to=${$('#to').value}&kind=${$('#kind').value}&${brParam()}`);
+    $('#cards').innerHTML = mini('b-red', 'إجمالي المصروفات', money(d.total_expenses)) + mini('b-green', 'إجمالي الإيرادات الأخرى', money(d.total_income)) + mini('b-blue', 'الصافي (إيرادات − مصروفات)', money(d.total_income - d.total_expenses));
+    $('#tb').innerHTML = d.rows.length ? d.rows.map(r => `<tr><td>${r.id}</td><td><span class="badge ${r.kind === 'income' ? 'green' : 'red'}">${r.kind === 'income' ? 'إيراد آخر' : 'مصروف'}</span></td><td>${esc(r.branch || '')}</td><td>${esc(r.title)}</td><td>${esc(r.category)}</td><td>${esc(r.created_at)}</td><td style="color:${r.kind === 'income' ? '#15803d' : '#dc2626'};font-weight:700">${r.kind === 'income' ? '+' : '−'} ${money(r.amount)}</td>
       <td>${hasPerm('delete') ? `<button class="btn sm danger" data-d="${r.id}">حذف</button>` : ''}</td></tr>`).join('')
-      + `<tr><td colspan="5"><b>الإجمالي</b></td><td colspan="2"><b>${money(d.total)}</b></td></tr>`
-      : '<tr><td class="empty" colspan="7">لا توجد مصاريف</td></tr>';
+      : '<tr><td class="empty" colspan="8">لا توجد سجلات</td></tr>';
   });
-  $('#go').onclick = load;
-  $('#add').onclick = () => modal('مصروف جديد', `<div class="field"><label>البيان</label><input name="title" required></div>
+  $('#go').onclick = load; $('#kind').onchange = load;
+  const addDlg = kind => modal(kind === 'income' ? 'إيراد آخر جديد' : 'مصروف جديد', `<div class="field"><label>البيان</label><input name="title" required></div>
     <div class="row"><div class="field"><label>المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" required></div>
-    <div class="field"><label>التصنيف</label><input name="category" list="ecat"><datalist id="ecat"><option>إيجار<option>كهرباء<option>رواتب<option>نقل<option>أخرى</datalist></div></div>`,
-    async d => { await api('/expenses', 'POST', d); toast('تمت الإضافة'); load(); });
-  $('#tb').onclick = e => { const id = e.target.dataset.d; if (id) confirmBox('حذف هذا المصروف؟', async () => { await api('/expenses/' + id, 'DELETE'); toast('تم الحذف'); load(); }); };
+    <div class="field"><label>التصنيف</label><input name="category" list="ecat"><datalist id="ecat">${CATS[kind].map(c => `<option>${c}</option>`).join('')}</datalist></div></div>`,
+    async d => { await api('/expenses', 'POST', { ...d, kind }); toast('تمت الإضافة'); load(); });
+  $('#addx').onclick = () => addDlg('expense'); $('#addi').onclick = () => addDlg('income');
+  $('#tb').onclick = e => { const id = e.target.dataset.d; if (id) confirmBox('حذف هذا السجل؟', async () => { await api('/expenses/' + id, 'DELETE'); toast('تم الحذف'); load(); }); };
   await load();
 };
 

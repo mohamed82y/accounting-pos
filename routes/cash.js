@@ -25,8 +25,9 @@ function movements(branch) {
   }
   for (const p of db.prepare("SELECT d.id,d.created_at,d.amount,d.note,d.method,s.name party FROM supplier_payments d JOIN suppliers s ON s.id=d.supplier_id WHERE d.branch_id=? AND d.method<>'discount'").all(branch))
     add(p.created_at, 'سند صرف', 'صرف #' + p.id, p.party, p.note, p.method === 'bank' ? 'bank' : 'cash', 0, p.amount);
-  for (const e of db.prepare('SELECT id,created_at,amount,title,category FROM expenses WHERE branch_id=?').all(branch))
-    add(e.created_at, 'مصروف', 'مصروف #' + e.id, e.category, e.title, 'cash', 0, e.amount);
+  for (const e of db.prepare('SELECT id,created_at,amount,title,category,kind FROM expenses WHERE branch_id=?').all(branch))
+    if (e.kind === 'income') add(e.created_at, 'إيراد آخر', 'إيراد #' + e.id, e.category, e.title, 'cash', e.amount, 0);
+    else add(e.created_at, 'مصروف', 'مصروف #' + e.id, e.category, e.title, 'cash', 0, e.amount);
   for (const o of db.prepare('SELECT * FROM cash_ops WHERE branch_id=?').all(branch)) {
     const k = { deposit: 'إيداع', withdraw: 'سحب', transfer: 'تحويل' }[o.kind], ref = k + ' #' + o.id;
     if (o.from_acct) add(o.created_at, k, ref, ACCTS[o.to_acct] || '', o.reason, o.from_acct, 0, o.amount);
