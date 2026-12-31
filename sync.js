@@ -37,12 +37,17 @@ function buildSnapshot() {
   }
   invoices.sort((a, b) => (a.at < b.at ? 1 : -1));
   invoices.forEach(i => delete i.at);
-  const one = sql => db.prepare(sql).get().v;
-  // net cash drawer: all paid amounts from sales + debt collections - cash refunds - purchase payments - supplier payments - expenses
+    const one = sql => { try { return db.prepare(sql).get().v; } catch { return 0; } };
+  // net cash drawer matching local accounting
   const cash = round2(
-    one('SELECT COALESCE(SUM(paid),0) v FROM sales') + one('SELECT COALESCE(SUM(amount),0) v FROM debt_payments')
-    - one('SELECT COALESCE(SUM(cash_refund),0) v FROM returns') - one('SELECT COALESCE(SUM(paid),0) v FROM purchases')
-    - one('SELECT COALESCE(SUM(amount),0) v FROM supplier_payments') - one('SELECT COALESCE(SUM(amount),0) v FROM expenses'));
+    one('SELECT COALESCE(SUM(cash_paid),0) v FROM sales')
+    + one("SELECT COALESCE(SUM(amount),0) v FROM debt_payments WHERE method='cash'")
+    + one('SELECT COALESCE(SUM(cash_refund),0) v FROM purchase_returns')
+    + one("SELECT COALESCE(SUM(CASE WHEN to_acct='cash' THEN amount WHEN from_acct='cash' THEN -amount ELSE 0 END),0) v FROM cash_ops")
+    - one('SELECT COALESCE(SUM(cash_refund),0) v FROM returns')
+    - one('SELECT COALESCE(SUM(cash_paid),0) v FROM purchases')
+    - one("SELECT COALESCE(SUM(amount),0) v FROM supplier_payments WHERE method='cash'")
+    - one('SELECT COALESCE(SUM(amount),0) v FROM expenses'));
   const accounts = [{ code: '1101', name: 'الصندوق', balance: cash }];
   for (const c of customerDebts()) accounts.push({ code: 'C' + c.id, name: c.name, phone: c.phone || '', party: 'customer', balance: c.debt });
   for (const s of supplierBalances()) accounts.push({ code: 'S' + s.id, name: s.name, phone: s.phone || '', party: 'supplier', balance: s.balance });
@@ -451,8 +456,9 @@ function applyRemote(r, uid, out) {
     } else {
       id = ins(t, { ...o, uuid: r.uuid, synced: 3, owner_uid: uid });
     }
-    if (!row && CHILD[t] && Array.isArray(d.items)) {
+         if ((!row || t === 'quotes') && CHILD[t] && Array.isArray(d.items)) {
       const [ct, fkc] = CHILD[t], ccols = new Set(colsOf(ct));
+      if (row) db.prepare(`DELETE FROM ${ct} WHERE ${fkc}=?`).run(id);
       for (const it of d.items) ins(ct, { ...rowOf(ct, it, ccols, fkc), [fkc]: id });
     }
     if (t === 'products' && Array.isArray(d.units)) {
