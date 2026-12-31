@@ -89,7 +89,8 @@ module.exports = (app, auth) => {
     const exp = db.prepare("SELECT COALESCE(NULLIF(category,''),'غير مصنف') cat,SUM(amount) total FROM expenses WHERE branch_id=? AND date(created_at)>=? AND date(created_at)<=? GROUP BY cat ORDER BY total DESC").all(b, from, to);
     const revenue = round2(r.reduce((a, x) => a + x.revenue, 0)), cost = round2(r.reduce((a, x) => a + x.cost, 0)), expenses = round2(exp.reduce((a, x) => a + x.total, 0));
     const gross = round2(revenue - disc - ret - (cost - retcost));
-    res.json({ revenue, discounts: round2(disc), returns: round2(ret), cost: round2(cost - retcost), gross, expenses, net: round2(gross - expenses),
+    const invoices = db.prepare('SELECT COUNT(*) n FROM sales WHERE branch_id=? AND date(created_at)>=? AND date(created_at)<=?').get(b, from, to).n;
+    res.json({ invoices, other_income: 0, revenue, discounts: round2(disc), returns: round2(ret), cost: round2(cost - retcost), gross, expenses, net: round2(gross - expenses),
       products: r.map(x => ({ ...x, revenue: round2(x.revenue), cost: round2(x.cost), profit: round2(x.revenue - x.cost) })), expenses_by_cat: exp });
   }));
 

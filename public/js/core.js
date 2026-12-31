@@ -135,6 +135,8 @@ const ICONS = {
   filter: ic('<path d="M3 4h18l-7 8v6l-4 2v-8z"/>'),
   save: ic('<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><rect x="8" y="13" width="8" height="8"/>'),
   back: ic('<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'),
+  search: ic('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'),
+  print: ic('<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>'),
   tag: ic('<path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.500" cy="8.500" r="1.200"/>'),
   barcode: ic('<path d="M4 5v14M8 5v14M12 5v14M16 5v14M20 5v14"/>'),
 };

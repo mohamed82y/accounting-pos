@@ -39,13 +39,36 @@ pages.trial = async function (el) {
 };
 
 pages.rprofit = async function (el) {
-  await repShell(el, 'تقرير الأرباح', rFrom(), async out => {
-    const d = await api(`/rep/profit?${rQs()}`);
-    out.innerHTML = `<div class="stats">${bigCard('g-blue', money(d.revenue), 'إجمالي المبيعات', 'trend')}${bigCard('g-orange', money(d.cost), 'تكلفة البضاعة', 'box')}${bigCard('g-green', money(d.gross), 'الربح الإجمالي', 'coin')}${bigCard('g-rose', money(d.expenses), 'المصروفات', 'money')}${bigCard('g-navy', money(d.net), 'صافي الربح', 'wallet')}</div>
-      <div class="panel"><div class="body" style="font-size:14px">${money(d.revenue)} إيرادات − ${money(d.discounts)} خصومات − ${money(d.returns)} مرتجعات − ${money(d.cost)} تكلفة = <b>${money(d.gross)}</b> ربح إجمالي − ${money(d.expenses)} مصروفات = <b>${money(d.net)}</b></div></div>`
-      + `<div class="grid2">${tbl(['الصنف', 'الكمية', 'المبيعات', 'التكلفة', 'الربح'], d.products.map(p => `<tr><td>${esc(p.name)}</td><td>${num(p.qty)}</td><td>${money(p.revenue)}</td><td>${money(p.cost)}</td><td style="color:${p.profit < 0 ? '#b91c1c' : '#15803d'}">${money(p.profit)}</td></tr>`).join(''))}
-      ${tbl(['تصنيف المصروف', 'المبلغ'], d.expenses_by_cat.map(x => `<tr><td>${esc(x.cat)}</td><td>${money(x.total)}</td></tr>`).join(''), `<tr><th>الإجمالي</th><th>${money(d.expenses)}</th></tr>`)}</div>`;
+  const iso = d => d.toLocaleDateString('sv'), now = new Date();
+  const ranges = {
+    day: ['اليوم', () => [iso(now), iso(now)]],
+    week: ['هذا الأسبوع', () => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return [iso(d), iso(now)]; }],
+    month: ['هذا الشهر', () => [iso(new Date(now.getFullYear(), now.getMonth(), 1)), iso(now)]],
+    last: ['الشهر الماضي', () => [iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)), iso(new Date(now.getFullYear(), now.getMonth(), 0))]],
+    year: ['هذا العام', () => [iso(new Date(now.getFullYear(), 0, 1)), iso(now)]]
+  };
+  el.innerHTML = `<div class="pr-title"><h2>${ICONS.trend} تقرير الأرباح</h2></div>
+    <div class="panel pr-filter no-print"><div class="pr-row"><div class="field"><label>من تاريخ</label><input type="date" id="from" value="${monthStart()}"></div><div class="field"><label>إلى تاريخ</label><input type="date" id="to" value="${today()}"></div>
+    <div class="pr-quick">${Object.entries(ranges).map(([k, v]) => `<button type="button" class="chip ${k === 'month' ? 'on' : ''}" data-q="${k}">${v[0]}</button>`).join('')}</div>
+    <button class="btn sm" id="go">${ICONS.search || ''} عرض</button><span style="flex:1"></span><button class="btn sm sec" id="xl">Excel</button><button class="btn sm sec" id="prt">${ICONS.print || ''} طباعة</button></div></div><div id="rep"></div>`;
+  const card = (c, label, val, sub) => `<div class="pcard ${c}"><small>${label}</small><b>${val}</b><em>${sub}</em></div>`;
+  const run = guard(async () => {
+    const d = await api(`/rep/profit?${rQs()}`), pct = v => (d.revenue ? (v / d.revenue * 100) : 0).toFixed(1);
+    const other = d.other_income || 0, net = d.net + other;
+    $('#rep').innerHTML = `<div class="pgrid">${card('b-blue', 'إجمالي المبيعات', money(d.revenue), num(d.invoices) + ' فاتورة')}${card('b-amber', 'تكلفة البضاعة (COGS)', money(d.cost), 'سعر الشراء للمبيع')}${card('b-green', 'الربح الإجمالي', money(d.gross), 'هامش ' + pct(d.gross) + '%')}
+      ${card('b-red', 'المصروفات التشغيلية', '- ' + money(d.expenses), num(d.expenses_by_cat.length) + ' تصنيف')}${card('b-lime', 'الإيرادات الأخرى', '+ ' + money(other), '')}</div>
+      <div class="pnet"><small>صافي الربح</small><b>${money(net)}</b><em>هامش ${pct(net)}%</em></div>
+      <div class="panel pr-how"><h3>${ICONS.book || ''} كيف حُسب الربح</h3><div class="pr-eq">
+        <span class="eq b-blue">${money(d.revenue)} إيرادات</span><i>−</i><span class="eq b-amber">${money(d.cost + d.discounts + d.returns)} تكلفة</span><i>−</i><span class="eq b-red">${money(d.expenses)} مصروفات</span><i>+</i><span class="eq b-lime">${money(other)} إيرادات أخرى</span><i>=</i><span class="eq b-green">${money(net)} صافي ربح</span></div>
+        <p class="pr-note">التكلفة تشمل تكلفة البضاعة ${money(d.cost)} + الخصومات ${money(d.discounts)} + المرتجعات ${money(d.returns)}</p></div>
+      <div class="pr-tables"><div class="panel"><h3>${ICONS.box} ربح حسب المنتج</h3><div class="tablewrap"><table id="tp"><thead><tr><th>الصنف</th><th>الكمية</th><th>المبيعات</th><th>التكلفة</th><th>الربح</th></tr></thead><tbody>${d.products.map(p => `<tr><td>${esc(p.name)}</td><td>${num(p.qty)}</td><td>${money(p.revenue)}</td><td>${money(p.cost)}</td><td style="color:${p.profit < 0 ? '#b91c1c' : '#15803d'}">${money(p.profit)}</td></tr>`).join('') || '<tr><td class="empty" colspan="5">لا توجد بيانات</td></tr>'}</tbody></table></div></div>
+      <div class="panel"><h3>${ICONS.book || ''} المصروفات حسب التصنيف</h3><div class="tablewrap"><table><thead><tr><th>التصنيف</th><th>المبلغ</th></tr></thead><tbody>${d.expenses_by_cat.map(x => `<tr><td>${esc(x.cat)}</td><td>${money(x.total)}</td></tr>`).join('') || '<tr><td class="empty" colspan="2">لا توجد مصروفات في هذه الفترة</td></tr>'}</tbody><tfoot><tr><th>الإجمالي</th><th style="color:#dc2626">${money(d.expenses)}</th></tr></tfoot></table></div></div></div>`;
   });
+  $('#go').onclick = run;
+  el.querySelector('.pr-quick').onclick = e => { const k = e.target.dataset.q; if (!k) return; [$('#from').value, $('#to').value] = ranges[k][1](); el.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === e.target)); run(); };
+  $('#prt').onclick = () => printHtml('<h2>تقرير الأرباح</h2>' + $('#rep').innerHTML, 'تقرير الأرباح', 'table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px}th,td{border:1px solid #999;padding:4px}.pgrid,.pnet{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.pcard,.pnet{border:1px solid #999;padding:6px 10px}.pcard small,.pcard b,.pcard em,.pnet small,.pnet b,.pnet em{display:block}.eq{border:1px solid #999;padding:2px 6px;margin:0 3px}.pr-tables{display:block}');
+  $('#xl').onclick = () => csvOf($('#tp'), 'تقرير الأرباح');
+  await run();
 };
 
 pages.rcashier = async function (el) {
