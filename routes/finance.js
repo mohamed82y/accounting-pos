@@ -160,3 +160,4 @@ module.exports = (app, auth) => {
       by_method: db.prepare(`SELECT pay_method method,COUNT(*) n,COALESCE(SUM(paid),0) paid FROM sales s WHERE ${rng('s')} GROUP BY pay_method ORDER BY paid DESC`).all(...A),
     });
   }));
+};
