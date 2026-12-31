@@ -184,6 +184,13 @@ pages.expenses = async function (el) {
 };
 
 // ---------- suppliers ----------
+async function supplierStatement(id) {
+  const d = await api(`/suppliers/${id}/statement`);
+  modal('كشف حساب: ' + d.supplier.name, `<p>المستحق: <b>${money(d.supplier.balance)}</b></p><h4>فواتير الشراء</h4>
+        <table><thead><tr><th>#</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th></tr></thead><tbody>${d.purchases.map(x => `<tr><td>${x.id}</td><td>${esc(x.created_at)}</td><td>${money(x.total)}</td><td>${money(x.paid)}</td></tr>`).join('') || '<tr><td class="empty" colspan="4">لا يوجد</td></tr>'}</tbody></table>
+        <h4>الدفعات</h4><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody>${d.payments.map(x => `<tr><td>${esc(x.created_at)}</td><td>${money(x.amount)}</td><td>${esc(x.note)}</td></tr>`).join('') || '<tr><td class="empty" colspan="3">لا يوجد</td></tr>'}</tbody></table>`, null, '', { wide: true, noFocus: true });
+}
+
 pages.suppliers = async function (el) {
   el.innerHTML = `<div class="toolbar"><button class="btn" id="add">+ مورد جديد</button></div>
     <div class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>الاسم</th><th>الهاتف</th><th>العنوان</th><th>المستحق له</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
@@ -203,12 +210,7 @@ pages.suppliers = async function (el) {
     const { e: ed, d: del, s, p } = e.target.dataset;
     if (ed) { const c = list.find(x => x.id == ed); modal('تعديل مورد', form(c), async d => { await api('/suppliers/' + ed, 'PUT', d); toast('تم الحفظ'); load(); }); }
     if (del) confirmBox('حذف هذا المورد؟', async () => { await api('/suppliers/' + del, 'DELETE'); toast('تم الحذف'); load(); });
-    if (s) {
-      const d = await api(`/suppliers/${s}/statement`);
-      modal('كشف حساب: ' + d.supplier.name, `<p>المستحق: <b>${money(d.supplier.balance)}</b></p><h4>فواتير الشراء</h4>
-        <table><thead><tr><th>#</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th></tr></thead><tbody>${d.purchases.map(x => `<tr><td>${x.id}</td><td>${esc(x.created_at)}</td><td>${money(x.total)}</td><td>${money(x.paid)}</td></tr>`).join('') || '<tr><td class="empty" colspan="4">لا يوجد</td></tr>'}</tbody></table>
-        <h4>الدفعات</h4><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody>${d.payments.map(x => `<tr><td>${esc(x.created_at)}</td><td>${money(x.amount)}</td><td>${esc(x.note)}</td></tr>`).join('') || '<tr><td class="empty" colspan="3">لا يوجد</td></tr>'}</tbody></table>`, null, '', { wide: true, noFocus: true });
-    }
+    if (s) supplierStatement(s);
     if (p) {
       const c = list.find(x => x.id == p);
       modal('تسديد للمورد - ' + c.name, `<p>المستحق: <b>${money(c.balance)}</b></p><div class="field"><label>المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" max="${c.balance}" value="${c.balance}" required></div>

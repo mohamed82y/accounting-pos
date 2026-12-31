@@ -92,12 +92,32 @@ pages.ritems = async function (el) {
 };
 
 pages.rdues = async function (el) {
-  await repShell(el, 'تقرير الذمم', '', async out => {
-    const d = await api('/rep/dues');
-    const side = (t, rows) => tbl(['الاسم', 'الهاتف', 'الرصيد'], rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.phone || '')}</td><td style="color:${r.amount > 0 ? '#b91c1c' : '#15803d'}">${money(r.amount)}</td></tr>`).join(''));
-    out.innerHTML = `<div class="stats">${bigCard('g-green', money(d.receivable), 'مستحق لنا على العملاء', 'down')}${bigCard('g-rose', money(d.payable), 'مستحق علينا للموردين', 'up')}${bigCard('g-blue', money(d.receivable - d.payable), 'الصافي', 'coin')}</div>
-      <div class="grid2"><div><h3 style="margin:6px 0">ذمم العملاء</h3>${side('', d.customers)}</div><div><h3 style="margin:6px 0">ذمم الموردين</h3>${side('', d.suppliers)}</div></div>`;
-  });
+  let tab = 'c', d = null;
+  el.innerHTML = `<div class="pr-title"><h2>${ICONS.scale || ''} تقرير الذمم</h2></div>
+    <div class="dues-tools no-print"><div class="dtabs"><button class="dtab on" data-t="c">${ICONS.users || ''} ذمم العملاء</button><button class="dtab" data-t="s">${ICONS.truck || ''} ذمم الموردين</button></div><span style="flex:1"></span>
+    <button class="btn sm sec" id="xl">Excel</button><button class="btn sm sec" id="prt">${ICONS.print || ''} طباعة</button></div>
+    <div id="dcards" class="dgrid"></div><div class="panel"><div class="tablewrap"><table id="dt"><thead><tr><th>#</th><th id="dh">العميل</th><th>الهاتف</th><th>آخر معاملة</th><th>عدد المعاملات</th><th>حد الائتمان</th><th>الرصيد</th><th>الحالة</th></tr></thead><tbody id="db"></tbody><tfoot id="df"></tfoot></table></div></div>`;
+  const draw = () => {
+    const cust = tab === 'c', rows = cust ? d.customers : d.suppliers;
+    $('#dh').textContent = cust ? 'العميل' : 'المورد';
+    const card = (cls, ic, v, l) => `<div class="dcard ${cls}"><span class="dic">${ic}</span><div><b>${v}</b><small>${l}</small></div></div>`;
+    $('#dcards').innerHTML = cust
+      ? card('w', ICONS.users, money(d.receivable), 'مديونية العملاء') + card('g', ICONS.users, money(d.customer_credit), 'دائنية العملاء') + card('b', ICONS.users, num(rows.length), 'عدد العملاء ذوي الرصيد')
+      : card('w', ICONS.truck, money(d.payable), 'مستحق للموردين') + card('g', ICONS.truck, money(d.supplier_advance), 'رصيد لنا عند الموردين') + card('b', ICONS.truck, num(rows.length), 'عدد الموردين ذوي الرصيد');
+    // customer: amount>0 means they owe us (debtor). supplier: amount>0 means we owe them (creditor)
+    const badge = r => (cust ? r.amount > 0 : r.amount < 0) ? '<span class="badge red">مدين</span>' : '<span class="badge green">دائن</span>';
+    const colr = r => (cust ? r.amount > 0 : r.amount > 0) ? '#b91c1c' : '#15803d';
+    $('#db').innerHTML = rows.length ? rows.map((r, i) => `<tr><td>${i + 1}</td><td><b>${esc(r.name)}</b> <a href="#" class="stl no-print" data-id="${r.id}" title="كشف الحساب">${ICONS.search || '↗'}</a></td><td>${esc(r.phone || '')}</td><td>${esc(String(r.last_date || '—').slice(0, 10))}</td><td>${r.tx_count}</td>
+      <td>${cust && r.credit_limit > 0 ? money(r.credit_limit) : '—'}</td><td style="color:${colr(r)};font-weight:700">${money(r.amount)}</td><td>${badge(r)}</td></tr>`).join('') : '<tr><td class="empty" colspan="8">لا توجد أرصدة</td></tr>';
+    const tot = rows.reduce((a, r) => a + r.amount, 0);
+    $('#df').innerHTML = `<tr><th colspan="6">الإجمالي (الصافي)</th><th style="color:${tot > 0 ? '#b91c1c' : '#15803d'}">${money(tot)}</th><th></th></tr>`;
+  };
+  const load = guard(async () => { d = await api('/rep/dues'); draw(); });
+  el.querySelector('.dtabs').onclick = e => { const t = e.target.closest('[data-t]'); if (!t) return; tab = t.dataset.t; el.querySelectorAll('.dtab').forEach(x => x.classList.toggle('on', x === t)); draw(); };
+  $('#db').onclick = e => { const a = e.target.closest('.stl'); if (!a) return; e.preventDefault(); guard(tab === 'c' ? statement : supplierStatement)(a.dataset.id); };
+  $('#prt').onclick = () => printHtml('<h2>تقرير الذمم - ' + (tab === 'c' ? 'العملاء' : 'الموردين') + '</h2>' + $('#dt').outerHTML, 'تقرير الذمم', 'table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:4px}.stl{display:none}');
+  $('#xl').onclick = () => csvOf($('#dt'), 'تقرير الذمم');
+  await load();
 };
 
 pages.rinv = async function (el) {

@@ -104,10 +104,20 @@ module.exports = (app, auth) => {
   }));
 
   app.get('/api/rep/dues', auth, perm, wrap((req, res) => {
+    const cl = db.prepare(`SELECT customer_id id,COUNT(*) n,MAX(d) last FROM (
+        SELECT customer_id,created_at d FROM sales WHERE customer_id IS NOT NULL
+        UNION ALL SELECT customer_id,created_at FROM debt_payments WHERE customer_id IS NOT NULL
+        UNION ALL SELECT s.customer_id,r.created_at FROM returns r JOIN sales s ON s.id=r.sale_id WHERE s.customer_id IS NOT NULL) GROUP BY customer_id`).all();
+    const sl = db.prepare(`SELECT supplier_id id,COUNT(*) n,MAX(d) last FROM (
+        SELECT supplier_id,created_at d FROM purchases UNION ALL SELECT supplier_id,created_at FROM supplier_payments
+        UNION ALL SELECT supplier_id,created_at FROM purchase_returns) GROUP BY supplier_id`).all();
+    const cm = new Map(cl.map(x => [x.id, x])), sm = new Map(sl.map(x => [x.id, x]));
     const c = customerDebts().filter(x => Math.abs(x.debt) > 0.004), s = supplierBalances().filter(x => Math.abs(x.balance) > 0.004);
+    const pos = (a, k) => round2(a.reduce((t, x) => t + Math.max(x[k], 0), 0)), neg = (a, k) => round2(a.reduce((t, x) => t + Math.max(-x[k], 0), 0));
     res.json({
-      customers: c.map(x => ({ id: x.id, name: x.name, phone: x.phone, amount: x.debt })), suppliers: s.map(x => ({ id: x.id, name: x.name, phone: x.phone, amount: x.balance })),
-      receivable: round2(c.reduce((a, x) => a + Math.max(x.debt, 0), 0)), payable: round2(s.reduce((a, x) => a + Math.max(x.balance, 0), 0)),
+      customers: c.map(x => ({ id: x.id, name: x.name, phone: x.phone, amount: x.debt, credit_limit: x.credit_limit || 0, last_date: (cm.get(x.id) || {}).last || null, tx_count: (cm.get(x.id) || {}).n || 0 })),
+      suppliers: s.map(x => ({ id: x.id, name: x.name, phone: x.phone, amount: x.balance, credit_limit: 0, last_date: (sm.get(x.id) || {}).last || null, tx_count: (sm.get(x.id) || {}).n || 0 })),
+      receivable: pos(c, 'debt'), payable: pos(s, 'balance'), customer_credit: neg(c, 'debt'), supplier_advance: neg(s, 'balance'),
     });
   }));
 
