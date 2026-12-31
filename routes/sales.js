@@ -260,7 +260,8 @@ module.exports = (app, auth) => {
         db.prepare('INSERT INTO purchase_items(purchase_id,product_id,name,qty,cost,unit,factor,line_disc,expiry_date) VALUES(?,?,?,?,?,?,?,?,?)').run(pid, l.p.id, l.p.name, l.qty, l.cost, l.uname, l.factor, round2(l.ld || 0), l.exp);
         if (l.exp) db.prepare('UPDATE products SET expiry_date=? WHERE id=? AND (expiry_date IS NULL OR expiry_date=\'\' OR expiry_date>?)').run(l.exp, l.p.id, l.exp);
         addStock(l.p.id, branch, l.qty * l.factor);
-        db.prepare('UPDATE products SET cost=? WHERE id=?').run(Math.round((l.cost / l.factor) * 10000) / 10000, l.p.id);
+        const unitCost = Math.round((l.cost / l.factor) * 10000) / 10000;
+        if (unitCost > 0) db.prepare('UPDATE products SET cost=? WHERE id=?').run(unitCost, l.p.id);
         for (const s of l.serials || []) {
           const sr = db.prepare('INSERT INTO serials(product_id,serial,branch_id,purchase_id) VALUES(?,?,?,?)').run(l.p.id, s, branch, pid);
           serialLog(Number(sr.lastInsertRowid), 'received', pid, branch, `فاتورة شراء #${pid}`);
