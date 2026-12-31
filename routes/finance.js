@@ -124,7 +124,6 @@ module.exports = (app, auth) => {
     const br = branchScope(req);
     const A = [from, to, br, br];
     const rng = a => `${a}.created_at >= ? AND ${a}.created_at < date(?, '+1 day') AND (?=0 OR ${a}.branch_id=?)`;
-
     const summary = db.prepare(`SELECT COUNT(*) invoices,COALESCE(SUM(total),0) revenue,COALESCE(SUM(discount),0) discounts,COALESCE(SUM(total-paid),0) credit FROM sales s WHERE ${rng('s')}`).get(...A);
     const itemsAgg = db.prepare(`SELECT COALESCE(SUM(i.cost*i.qty),0) cogs, COALESCE(SUM((i.price-i.cost)*i.qty),0) profit FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE ${rng('s')}`).get(...A);
     const daily = db.prepare(`SELECT date(created_at) day,COUNT(*) invoices,SUM(total) total FROM sales s WHERE ${rng('s')} GROUP BY day ORDER BY day`).all(...A);
@@ -135,7 +134,6 @@ module.exports = (app, auth) => {
     const lost = db.prepare(`SELECT COALESCE(SUM(ri.refund-ri.cost*ri.qty),0) v FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ${rng('r')}`).get(...A).v;
     const exp = db.prepare(`SELECT COALESCE(SUM(amount),0) v FROM expenses e WHERE ${rng('e')}`).get(...A).v;
     const expenses_by_cat = db.prepare(`SELECT COALESCE(NULLIF(trim(category),''),'بدون تصنيف') category, COUNT(*) count, COALESCE(SUM(amount),0) total FROM expenses e WHERE ${rng('e')} GROUP BY category ORDER BY total DESC`).all(...A);
-
     const gross = round2(itemsAgg.profit - summary.discounts - lost);
     const payables = round2(supplierBalances().reduce((a, x) => a + x.balance, 0));
     const cur = new Map();
@@ -143,11 +141,15 @@ module.exports = (app, auth) => {
     for (const r of db.prepare(`SELECT pay_currency code,SUM(pay_foreign) f,SUM(paid) b FROM sales s WHERE pay_currency<>'' AND ${rng('s')} GROUP BY pay_currency`).all(...A)) bump(r.code, r.f, r.b);
     for (const r of db.prepare(`SELECT currency code,SUM(foreign_amount) f,SUM(amount) b FROM debt_payments dp WHERE currency<>'' AND ${rng('dp')} GROUP BY currency`).all(...A)) bump(r.code, r.f, r.b);
 
+        if (!can(req.user, 'see_cost')) {
+      for (const item of top) { item.cost = null; item.profit = null; }
+      itemsAgg.cogs = null;
+    }
     res.json({
       from, to, branch: br,
       summary: {
         ...summary,
-        cogs: round2(itemsAgg.cogs),
+        cogs: itemsAgg.cogs == null ? null : round2(itemsAgg.cogs),
         returns: round2(rr.total),
         net_sales: round2(summary.revenue - rr.total),
         gross_profit: gross,
