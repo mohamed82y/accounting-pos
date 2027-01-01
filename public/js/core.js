@@ -248,7 +248,7 @@ async function render() {
   const headInfo = `<span class="pill role">${ICONS.shield}${esc(roleName)}</span><span class="pill sync" id="syncpill"></span><span class="pill date">${today}</span>`;
   const posBar = `<div class="posbar no-print"><div class="pbrand"><span class="logo"><img src="icon.png" alt=""></span><b>${esc(state.settings.store_name)}</b></div>
       <div class="pclock" id="pclock"></div>
-      <div class="pbtns"><span class="pill sync" id="syncpill"></span><a class="pbtn" id="custdisp">${ICONS.cart}<span>شاشة العميل</span></a><a class="pbtn" href="#/invoices">${ICONS.receipt}<span>الفواتير</span></a><a class="pbtn" href="#/dashboard">${ICONS.home}<span>الرئيسية</span></a><a class="pbtn out" id="logout2">${ICONS.out}<span>خروج</span></a></div></div>`;
+      <div class="pbtns"><span class="pill sync" id="syncpill"></span><a class="pbtn" id="phold">${ICONS.pause || ''}<span>معلّقة</span> <b id="ph-n">0</b></a><a class="pbtn" id="custdisp">${ICONS.cart}<span>شاشة العميل</span></a><a class="pbtn" href="#/invoices">${ICONS.receipt}<span>الفواتير</span></a><a class="pbtn" href="#/dashboard">${ICONS.home}<span>الرئيسية</span></a><a class="pbtn out" id="logout2">${ICONS.out}<span>خروج</span></a></div></div>`;
   root.innerHTML = `
     <div class="topbar no-print"><button id="menu">☰</button><b>${esc(state.settings.store_name)}</b></div>
     ${isPos ? posBar : ''}

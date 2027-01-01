@@ -160,7 +160,8 @@ pages.pos = async function (el) {
   };
   const bumpShift = t => { const sh = lsGet(shiftKey, null); if (sh) { sh.n++; sh.total = Math.round((sh.total + t) * 100) / 100; lsSet(shiftKey, sh); } };
   const getHold = () => lsGet('pos_hold', []);
-  const drawHoldN = () => { $('#holdn').textContent = getHold().length; };
+  const drawHoldN = () => { $('#holdn').textContent = getHold().length; const h = $('#ph-n'); if (h) h.textContent = getHold().length; };
+  { const ph = $('#phold'); if (ph) ph.onclick = () => $('#holdlist').click(); }
   const usedBase = (pid, except) => cart.reduce((a, l) => a + (l.pid === pid && l !== except ? l.qty * l.factor : 0), 0);
   let tier = 'price';
   const tierPrice = p => (tier !== 'price' && Number(p[tier]) > 0) ? Number(p[tier]) : p.price;

@@ -1,5 +1,5 @@
 // Keeps the app shell available when the server/internet is unreachable. API calls are never cached.
-const CACHE = 'pos-shell-v49';
+const CACHE = 'pos-shell-v50';
 const FONTS = ['arabic', 'latin'].flatMap(s => [400, 600, 700].map(w => `/fonts/cairo-${s}-${w}-normal.woff2`));
 const SHELL = [...FONTS, '/', '/index.html', '/style.css', '/icon.png', '/display.html', '/js/jsbarcode.min.js', '/js/qrcode.js', '/js/core.js', '/js/pos.js', '/js/catalog.js', '/js/trade.js', '/js/cash.js', '/js/acct.js', '/js/invoice.js', '/js/docs.js', '/js/stock.js', '/js/admin.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => { })); self.skipWaiting(); });

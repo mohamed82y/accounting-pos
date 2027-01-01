@@ -551,3 +551,69 @@ td,th,.stat .num,.num,input[type=number],.hbar b,.sumrow b,.grand{font-variant-n
 .softhead thead th{background:#f1f5f9!important;color:#334155!important;font-weight:700}
 .softhead{font-size:12.5px}.softhead th,.softhead td{padding:8px 12px}.softhead tfoot th{background:#f8fafc;color:#0f172a;font-size:13px}
 @media(max-width:1000px){.dgrid4{grid-template-columns:repeat(2,1fr)}}
+
+/* ===== POS compact split screen (matches reference) ===== */
+body.posmode .posbar{height:46px;padding:0 12px;gap:10px;background:#141824;border-bottom:1px solid #1d2336}
+body.posmode .posbar .pbrand{gap:8px;font-size:14px}body.posmode .posbar .logo{width:28px;height:28px;border-radius:8px}
+body.posmode .pclock{font-size:18px;letter-spacing:1.5px;color:#7dd3fc}
+body.posmode .pbtns{gap:6px}body.posmode .pbtn{padding:4px 10px;font-size:11.5px;border-radius:8px;gap:5px}body.posmode .pbtn svg{width:13px;height:13px}
+body.posmode .pbtn.out{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.4)}
+body.posmode .pbtn b{background:#f59e0b;color:#1a1300;border-radius:999px;padding:0 6px;font-size:10.5px}
+body.posmode .posbar .pill{padding:3px 10px;font-size:11px}
+body.posmode #holdlist{display:none}
+body.posmode .pimg{height:46px;font-size:22px;border-radius:8px;background:#2a3042;color:#7b859e}
+body.posmode .pcard{background:#1e2230;border-color:#2b3147;border-radius:12px;padding:9px}
+body.posmode .pcard b{font-size:12px;margin:6px 0 2px}body.posmode .pcard .pr{color:#60a5fa;font-size:14px}body.posmode .pcard small{font-size:10px}
+body.posmode .pgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+body.posmode .modes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}body.posmode .modes .chip{padding:4px 12px;font-size:11.5px}
+body.posmode .modes .chip.on{background:#6366f1;color:#fff;border-color:#6366f1}
+body.posmode #q{padding:9px 12px;font-size:13px;border-radius:10px}
+body.posmode .toolbar{margin-bottom:6px;gap:6px}body.posmode .toolbar .btn{padding:7px 12px;font-size:12px}
+body.posmode .chips{margin-bottom:6px;gap:5px}body.posmode .chips .chip{padding:3px 11px;font-size:11px}
+@media(min-width:1101px){
+  body.posmode{overflow:hidden}
+  body.posmode .posapp main{display:flex;flex-direction:column;height:calc(100vh - 46px);overflow:hidden}
+  body.posmode .offbar{margin:4px 10px 0;padding:4px 10px;font-size:11.5px}
+  body.posmode .pos{flex:1;min-height:0;height:auto;grid-template-columns:1.85fr 1fr;overflow:hidden}
+  body.posmode .pos>div:first-child{display:flex;flex-direction:column;min-height:0;padding:10px 12px;overflow:hidden}
+  body.posmode #grid{flex:1;min-height:0;overflow:auto;align-content:start}
+  body.posmode .pos>.panel{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  body.posmode .panel>h3{padding:7px 12px;font-size:13px;display:flex;align-items:center;gap:8px;margin:0}
+  body.posmode .panel>h3 .badge{font-size:10.5px;padding:0 7px}
+  body.posmode .panel>.body{display:flex;flex-direction:column;flex:1;min-height:0;padding:8px 12px;gap:5px}
+  body.posmode #cart{flex:1;min-height:70px;overflow:auto}
+  body.posmode .panel .field{margin:0}body.posmode .panel label{font-size:10.5px;margin-bottom:2px}
+  body.posmode .panel input,body.posmode .panel select{padding:4px 8px;font-size:12px;min-height:0}
+  body.posmode .panel .row{gap:6px;grid-template-columns:1fr 1fr!important}
+  body.posmode .panel .row>.field:first-child{grid-column:1/-1}
+  body.posmode .paybtns{grid-template-columns:repeat(4,1fr);gap:5px}
+  body.posmode .paybtn{flex-direction:row;justify-content:center;padding:6px 2px;gap:4px;font-size:11px;border-radius:9px}
+  body.posmode .paybtn .pi{width:14px;height:14px}
+  body.posmode .paywrap>label{display:none}
+  body.posmode .totals{font-size:12px}body.posmode .totals div{padding:1px 0}
+  body.posmode .totals .grand{font-size:24px;padding-top:2px}
+  body.posmode #pay{padding:9px!important;font-size:14px;margin-top:2px!important}
+  body.posmode .panel .body>.row:last-child{margin-top:0!important}
+  body.posmode .panel .body>.row:last-child .btn{padding:6px;font-size:12px}
+  body.posmode .emptycart{padding:14px 0;gap:6px}body.posmode .emptycart svg{width:40px;height:40px}
+  body.posmode .cart-line{padding:5px 0}
+}
+@media(min-width:1101px){
+  body.posmode .pos>.panel input,body.posmode .pos>.panel select{height:28px!important;padding:2px 8px!important;font-size:12px!important;border-radius:8px!important;line-height:1.2}
+  body.posmode .pos>.panel label{font-size:10px!important;margin:0 0 1px!important;line-height:1.2}
+  body.posmode .pos>.panel .body{gap:4px!important;padding:6px 12px!important}
+  body.posmode .pos>.panel #disctype{height:18px!important;padding:0 4px!important;font-size:10px!important}
+  body.posmode .pos>.panel .paywrap{display:flex;flex-direction:column;gap:4px}
+  body.posmode .pos>.panel #xferrow{display:flex;align-items:center;gap:6px}body.posmode #xferrow label{white-space:nowrap}
+  body.posmode .pos>.panel #refrow,body.posmode .pos>.panel .field:has(#paid){display:flex;align-items:center;gap:6px}
+  body.posmode .pos>.panel #refrow label,body.posmode .pos>.panel .field:has(#paid) label{white-space:nowrap;flex:0 0 auto}
+  body.posmode .cart-line{padding:3px 0!important;gap:6px!important}
+  body.posmode .cart-line input{width:54px!important;height:24px!important}
+  body.posmode .cart-line .nm{font-size:12px}
+  body.posmode .totals .grand{font-size:22px!important}
+  body.posmode .panel>h3 .btn{padding:2px 10px!important;font-size:11px!important}
+}
+@media(min-width:1101px){
+  body.posmode .pos{height:calc(100vh - 46px)!important;min-height:0!important;flex:none}
+  body.posmode .offbar{position:fixed;top:50px;left:10px;z-index:30}
+}
